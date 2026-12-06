@@ -32,7 +32,7 @@ return new class extends Migration
             ['key' => 'urgent_fee', 'value' => '1500', 'type' => 'float', 'group' => 'commission', 'label' => 'Urgent Request Fee (₦)', 'description' => 'Extra fee for urgent requests', 'created_at' => $now, 'updated_at' => $now],
 
             // General
-            ['key' => 'platform_name', 'value' => 'Errand Boy', 'type' => 'string', 'group' => 'general', 'label' => 'Platform Name', 'description' => null, 'created_at' => $now, 'updated_at' => $now],
+            ['key' => 'platform_name', 'value' => 'Olujise', 'type' => 'string', 'group' => 'general', 'label' => 'Platform Name', 'description' => null, 'created_at' => $now, 'updated_at' => $now],
             ['key' => 'support_email', 'value' => 'support@errandboy.ng', 'type' => 'string', 'group' => 'general', 'label' => 'Support Email', 'description' => null, 'created_at' => $now, 'updated_at' => $now],
             ['key' => 'support_phone', 'value' => '+2348000000000', 'type' => 'string', 'group' => 'general', 'label' => 'Support Phone', 'description' => null, 'created_at' => $now, 'updated_at' => $now],
             ['key' => 'currency', 'value' => 'NGN', 'type' => 'string', 'group' => 'general', 'label' => 'Currency', 'description' => null, 'created_at' => $now, 'updated_at' => $now],

@@ -18,5 +18,5 @@ Please try to complete the delivery as soon as possible to avoid late fees.
 @endif
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

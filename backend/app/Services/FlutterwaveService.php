@@ -121,8 +121,8 @@ class FlutterwaveService
                     'type' => 'wallet_funding',
                 ],
                 'customizations' => [
-                    'title' => 'Errand Boy Wallet',
-                    'description' => 'Fund your Errand Boy wallet',
+                    'title' => 'Olujise Wallet',
+                    'description' => 'Fund your Olujise wallet',
                 ],
             ]);
 

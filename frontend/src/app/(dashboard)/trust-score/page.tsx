@@ -75,7 +75,7 @@ export default function TrustScorePage() {
       <div>
         <h1 className="text-[32px] font-bold text-foreground">Trust Score</h1>
         <p className="text-base text-muted-foreground mt-1">
-          Your reputation on Errand Boy. A higher score helps you win more bids.
+          Your reputation on Olujise. A higher score helps you win more bids.
         </p>
       </div>
 

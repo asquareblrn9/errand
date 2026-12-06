@@ -23,7 +23,7 @@ export interface VerifyFundingResult {
 export const walletService = {
   get: () => api.get<ApiResponse<WalletData>>('/wallet'),
   // platform tells the backend to use the mobile deep-link completion page
-  // (errandboy://wallet) instead of the web frontend redirect
+  // (olujise://wallet) instead of the web frontend redirect
   fund: (data: { amount: number; payment_gateway: WalletFundingGateway }) =>
     api.post<ApiResponse<FundWalletResult>>('/wallet/fund', { ...data, platform: Platform.OS }),
   verifyPayment: (reference: string, provider: WalletFundingGateway) =>

@@ -94,7 +94,7 @@ export default function LoginScreen() {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>Sign in to your ErrandGuy account</Text>
+          <Text style={styles.subtitle}>Sign in to your Olujise account</Text>
         </View>
 
         {error ? <Text style={styles.error}>{error}</Text> : null}

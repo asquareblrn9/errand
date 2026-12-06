@@ -62,7 +62,7 @@ return [
             'trim',
             explode(',', (string) env('SMS_FAILOVER', ''))
         ))),
-        'sender_id' => env('SMS_SENDER_ID', 'ErrandBoy'),
+        'sender_id' => env('SMS_SENDER_ID', 'Olujise'),
 
         'smsgate' => [
             'url' => env('SMS_GATEWAY_URL'),
@@ -72,7 +72,7 @@ return [
 
         'termii' => [
             'api_key' => env('TERMII_API_KEY'),
-            'sender_id' => env('TERMII_SENDER_ID', env('SMS_SENDER_ID', 'ErrandBoy')),
+            'sender_id' => env('TERMII_SENDER_ID', env('SMS_SENDER_ID', 'Olujise')),
             'channel' => env('TERMII_CHANNEL', 'generic'),
         ],
 
@@ -85,7 +85,7 @@ return [
         'arkesel' => [
             'base_url' => env('ARKESEL_BASE_URL', 'https://sms.arkesel.com'),
             'api_key' => env('ARKESEL_API_KEY'),
-            'sender_id' => env('ARKESEL_SENDER_ID', env('SMS_SENDER_ID', 'ErrandBoy')),
+            'sender_id' => env('ARKESEL_SENDER_ID', env('SMS_SENDER_ID', 'Olujise')),
         ],
 
         'africastalking' => [

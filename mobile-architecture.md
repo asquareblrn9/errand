@@ -1,4 +1,4 @@
-# Errand Boy Mobile — Architecture & Design Document
+# Olujise Mobile — Architecture & Design Document
 
 > **Platform:** React Native (Expo SDK) | **Audience:** Requesters + Erranders Only
 > **API:** Existing Laravel Backend (`api.errandboy.ng/v1`)
@@ -355,17 +355,17 @@ Notification Types + Deep Link Targets:
 ┌────────────────────────┬────────────────────────────────┐
 │ Type                   │ Deep Link                       │
 ├────────────────────────┼────────────────────────────────┤
-│ new_request            │ errandboy://feed                │
-│ bid_received           │ errandboy://requests/{id}       │
-│ bid_accepted           │ errandboy://jobs/{bidId}        │
-│ payment_confirmed      │ errandboy://jobs/{bidId}        │
-│ delivery_otp_generated │ errandboy://requests/{id}/otp   │
-│ delivery_confirmed     │ errandboy://jobs/{bidId}        │
-│ dispute_opened         │ errandboy://disputes/{id}       │
-│ payout_sent            │ errandboy://wallet              │
-│ chat_message           │ errandboy://chat/{convoId}      │
-│ kyc_approved           │ errandboy://profile             │
-│ funds_received         │ errandboy://wallet              │
+│ new_request            │ olujise://feed                │
+│ bid_received           │ olujise://requests/{id}       │
+│ bid_accepted           │ olujise://jobs/{bidId}        │
+│ payment_confirmed      │ olujise://jobs/{bidId}        │
+│ delivery_otp_generated │ olujise://requests/{id}/otp   │
+│ delivery_confirmed     │ olujise://jobs/{bidId}        │
+│ dispute_opened         │ olujise://disputes/{id}       │
+│ payout_sent            │ olujise://wallet              │
+│ chat_message           │ olujise://chat/{convoId}      │
+│ kyc_approved           │ olujise://profile             │
+│ funds_received         │ olujise://wallet              │
 └────────────────────────┴────────────────────────────────┘
 ```
 
@@ -695,7 +695,7 @@ The design combines the best elements of:
 ┌─────────────────────────────────────────────────────────┐
 │                    Color System                          │
 │                                                          │
-│  Primary (Errand Boy Green)                              │
+│  Primary (Olujise Green)                              │
 │  ┌───────┬───────┬───────┬───────┬───────┐              │
 │  │ #00A86B│ #00C076│ #00D980│ #00E68A│ #00F294│              │
 │  │  P900  │  P700  │  P500  │  P300  │  P100  │              │

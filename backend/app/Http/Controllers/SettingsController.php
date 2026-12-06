@@ -19,7 +19,7 @@ class SettingsController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
-                'platform_name' => PlatformSetting::get('platform_name', 'Errand Boy'),
+                'platform_name' => PlatformSetting::get('platform_name', 'Olujise'),
                 'currency' => PlatformSetting::get('currency', 'NGN'),
                 'platform_commission_pct' => (float) PlatformSetting::get('platform_commission_pct', config('errandboy.platform_fee_percentage', 5)),
                 'urgent_fee' => (float) PlatformSetting::get('urgent_fee', 1500),

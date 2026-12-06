@@ -16,5 +16,5 @@ Reset Password
 </x-mail::button>
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

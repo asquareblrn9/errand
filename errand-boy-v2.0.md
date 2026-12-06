@@ -1,4 +1,4 @@
-# Errand Boy v2.0 — Master Specification
+# Olujise v2.0 — Master Specification
 
 > **A comprehensive on-demand errand & service platform connecting Requesters with Erranders.**
 >
@@ -59,11 +59,11 @@
 
 ## 1. Executive Summary
 
-Errand Boy is a two-sided marketplace platform that connects **Requesters** — individuals and businesses who need goods purchased, documents printed, or errands run — with **Erranders** — vetted, geo-located individuals who fulfil those requests for a service fee.
+Olujise is a two-sided marketplace platform that connects **Requesters** — individuals and businesses who need goods purchased, documents printed, or errands run — with **Erranders** — vetted, geo-located individuals who fulfil those requests for a service fee.
 
 The platform operates a managed escrow model: Requesters pay upfront into a secure wallet/escrow system, Erranders fulfil the request and generate a one-time delivery code, and funds are released after delivery confirmation or after a category-specific dispute window closes. This protects both parties and builds marketplace trust.
 
-Errand Boy v2.0 introduces a complete **wallet & escrow system**, **KYC identity verification** with tiered levels, a **trust score & reputation engine**, **geo-location matching**, **realtime chat**, **SLA performance tracking**, **subscription plans**, **business/company accounts**, and an **urgent request** priority system — transforming the platform from a simple marketplace into a full-featured trust & logistics platform ready for African markets and beyond.
+Olujise v2.0 introduces a complete **wallet & escrow system**, **KYC identity verification** with tiered levels, a **trust score & reputation engine**, **geo-location matching**, **realtime chat**, **SLA performance tracking**, **subscription plans**, **business/company accounts**, and an **urgent request** priority system — transforming the platform from a simple marketplace into a full-featured trust & logistics platform ready for African markets and beyond.
 
 ### Target Market
 
@@ -1010,7 +1010,7 @@ CREATE INDEX idx_escrow_status ON escrow_transactions(status);
   "bank_code": "044",
   "account_number": "0123456789",
   "account_name": "John Doe",
-  "narration": "Errand Boy earnings withdrawal"
+  "narration": "Olujise earnings withdrawal"
 }
 ```
 
@@ -6327,7 +6327,7 @@ graph LR
 
 ```yaml
 # .github/workflows/deploy.yml
-name: Deploy Errand Boy
+name: Deploy Olujise
 
 on:
   push:
@@ -6561,7 +6561,7 @@ return [
 ### 40.1 Backend `.env`
 
 ```env
-APP_NAME="Errand Boy API"
+APP_NAME="Olujise API"
 APP_URL=https://api.errandboy.ng
 APP_ENV=production
 APP_KEY=
@@ -6622,11 +6622,11 @@ AWS_KMS_KEY_ID=
 # Mail (SES)
 MAIL_MAILER=ses
 MAIL_FROM_ADDRESS=hello@errandboy.ng
-MAIL_FROM_NAME="Errand Boy"
+MAIL_FROM_NAME="Olujise"
 
 # SMS (Termii)
 TERMII_API_KEY=
-TERMII_SENDER_ID="ErrandBoy"
+TERMII_SENDER_ID="Olujise"
 
 # KYC Providers
 BVN_PROVIDER=flutterwave
@@ -7044,13 +7044,13 @@ DELETE FROM notifications WHERE created_at < NOW() - INTERVAL '90 days';
 
 | Feature | Description | Priority |
 |---|---|---|
-| **Errand Boy Logistics** | Dedicated fleet for high-volume enterprise deliveries | P0 |
+| **Olujise Logistics** | Dedicated fleet for high-volume enterprise deliveries | P0 |
 | **Scheduled/Recurring Requests** | Daily/weekly standing orders for businesses | P0 |
 | **Dark Stores Integration** | Partner with local stores for instant inventory access | P1 |
 | **Blockchain Escrow** | Smart contract-based escrow for high-value transactions | P2 |
 | **Drone Delivery (Pilot)** | Last-mile drone delivery for documents and small items | P3 |
 | **Open API Platform** | Public API for third-party integrations and plugins | P1 |
-| **Errand Boy Pay** | Standalone payment wallet usable outside the platform | P2 |
+| **Olujise Pay** | Standalone payment wallet usable outside the platform | P2 |
 | **Video Verification** | Live video call for high-value delivery confirmation | P2 |
 | **Carbon Offset Program** | Track and offset delivery carbon footprint | P3 |
 | **Errander Academy** | Training, certification, and upskilling for erranders | P2 |
@@ -7120,13 +7120,13 @@ DELETE FROM notifications WHERE created_at < NOW() - INTERVAL '90 days';
 | **BVN** | Bank Verification Number (Nigeria) |
 | **NIN** | National Identification Number (Nigeria) |
 | **GMV** | Gross Merchandise Volume — total value of transactions |
-| **Platform Fee** | Percentage fee charged by Errand Boy on each transaction |
+| **Platform Fee** | Percentage fee charged by Olujise on each transaction |
 | **Urgent Request** | Priority request with additional fee and shortened SLA |
 | **Reverb** | Laravel's first-party WebSocket server |
 | **Sanctum** | Laravel's API token authentication package |
 
 ---
 
-_Document Version: 2.0.0 | Last Updated: June 2026 | Author: Errand Boy Engineering Team_
+_Document Version: 2.0.0 | Last Updated: June 2026 | Author: Olujise Engineering Team_
 
-_This document is the single source of truth for the Errand Boy v2.0 platform. All development, design, and product decisions should reference this specification._
+_This document is the single source of truth for the Olujise v2.0 platform. All development, design, and product decisions should reference this specification._

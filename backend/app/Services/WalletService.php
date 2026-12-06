@@ -303,7 +303,7 @@ class WalletService
                 'bank_code' => $bankDetails['bank_code'],
                 'account_number' => $bankDetails['account_number'],
                 'account_name' => $bankDetails['account_name'],
-                'narration' => $bankDetails['narration'] ?? 'Errand Boy earnings withdrawal',
+                'narration' => $bankDetails['narration'] ?? 'Olujise earnings withdrawal',
                 'status' => 'pending',
             ]);
 

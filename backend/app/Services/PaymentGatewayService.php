@@ -392,7 +392,7 @@ class PaymentGatewayService
      * Web: return straight to the request page where the payment was
      * initiated — the frontend reads ?payment_ref= and verifies.
      * Mobile: return to the backend completion page, which auto-deep-links
-     * into the app (errandboy://) after the user finishes at the provider.
+     * into the app (olujise://) after the user finishes at the provider.
      */
     private function buildRedirectUrl(string $requestId, string $providerRef, ?string $platform = null, ?string $returnScheme = null): string
     {

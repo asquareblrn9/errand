@@ -704,7 +704,7 @@ class AuthService
         ]);
 
         $qrCodeUrl = $google2fa->getQRCodeUrl(
-            'Errand Boy',
+            'Olujise',
             $user->email,
             $secret
         );

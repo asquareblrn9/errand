@@ -33,7 +33,7 @@ class SmsgateProvider implements SmsProvider
         $this->url = (string) config('services.sms.smsgate.url', '');
         $this->username = (string) config('services.sms.smsgate.username', '');
         $this->password = (string) config('services.sms.smsgate.password', '');
-        $this->senderId = (string) config('services.sms.sender_id', 'ErrandBoy');
+        $this->senderId = (string) config('services.sms.sender_id', 'Olujise');
     }
 
     public function name(): string

@@ -46,7 +46,7 @@ export default function RegisterScreen() {
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>Create Account</Text>
-      <Text style={styles.subtitle}>Join Errand Boy — get errands done or earn</Text>
+      <Text style={styles.subtitle}>Join Olujise — get errands done or earn</Text>
       {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
       <Controller name="first_name" control={control} render={({ field: { onChange, onBlur, value } }) => <Input label="First Name" placeholder="John" onChangeText={onChange} onBlur={onBlur} value={value} error={errors.first_name?.message} />} />

@@ -29,7 +29,7 @@ class VerificationCodeMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Verify Your Email — Errand Boy',
+            subject: 'Verify Your Email — Olujise',
             to: [$this->user->email],
         );
     }

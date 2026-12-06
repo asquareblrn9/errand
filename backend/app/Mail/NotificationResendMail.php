@@ -24,7 +24,7 @@ class NotificationResendMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "Errand Boy — {$this->message}",
+            subject: "Olujise — {$this->message}",
             to: [$this->user->email],
         );
     }

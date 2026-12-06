@@ -150,7 +150,7 @@ class WalletController extends Controller
         $reference = 'FUND-' . Str::upper(Str::random(12));
 
         // Mobile apps return via the completion page, which deep-links back
-        // into the app (errandboy://wallet). Web keeps the frontend URL.
+        // into the app (olujise://wallet). Web keeps the frontend URL.
         $platform = $validated['platform'] ?? null;
         $redirectUrl = in_array($platform, ['android', 'ios'], true)
             ? config('app.url') . "/api/v1/payments/complete/{$reference}"
@@ -425,7 +425,7 @@ class WalletController extends Controller
                     accountBank: $validated['bank_code'],
                     accountNumber: $validated['account_number'],
                     amount: (float) $result['withdrawal']->net_amount,
-                    narration: $validated['narration'] ?? 'Errand Boy earnings withdrawal',
+                    narration: $validated['narration'] ?? 'Olujise earnings withdrawal',
                     reference: $transferRef,
                 );
             } else {
@@ -439,7 +439,7 @@ class WalletController extends Controller
                 $this->paystackService->initiateTransfer(
                     recipientCode: $recipientCode,
                     amount: (float) $result['withdrawal']->net_amount,
-                    reason: $validated['narration'] ?? 'Errand Boy earnings withdrawal',
+                    reason: $validated['narration'] ?? 'Olujise earnings withdrawal',
                     reference: $transferRef,
                 );
             }

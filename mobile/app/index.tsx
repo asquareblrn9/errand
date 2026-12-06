@@ -4,7 +4,7 @@ import { colors } from '../src/theme/colors';
 export default function SplashScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.logo}>Errand Boy</Text>
+      <Text style={styles.logo}>Olujise</Text>
       <ActivityIndicator size="large" color={colors.white} style={{ marginTop: 24 }} />
     </View>
   );

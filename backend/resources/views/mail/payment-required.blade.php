@@ -16,5 +16,5 @@ Complete Payment
 The errander will be notified once payment is confirmed.
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

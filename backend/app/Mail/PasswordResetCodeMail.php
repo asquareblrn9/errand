@@ -29,7 +29,7 @@ class PasswordResetCodeMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Reset Your Password — Errand Boy',
+            subject: 'Reset Your Password — Olujise',
             to: [$this->user->email],
         );
     }

@@ -16,5 +16,5 @@ If the outcome includes funds, they have been credited to the appropriate wallet
 If you have questions, contact support.
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

@@ -8,5 +8,5 @@ The errander has started working on **{{ $requestTitle }}**. The SLA timer is no
 You can track progress from your dashboard. The errander may request time extensions if needed.
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

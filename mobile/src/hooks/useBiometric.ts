@@ -15,7 +15,7 @@ export function useBiometric() {
   const authenticate = useCallback(async (): Promise<boolean> => {
     try {
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Authenticate to access Errand Boy',
+        promptMessage: 'Authenticate to access Olujise',
         fallbackLabel: 'Use passcode',
         disableDeviceFallback: false,
       });

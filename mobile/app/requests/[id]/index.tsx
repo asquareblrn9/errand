@@ -193,7 +193,7 @@ export default function RequestDetailScreen() {
     verifyingRef.current = false;
   };
 
-  // Deep-link entry: errandboy://requests/{id}?payment_ref=EB-...
+  // Deep-link entry: olujise://requests/{id}?payment_ref=EB-...
   useEffect(() => {
     if (!payment_ref || verifyingRef.current) return;
     verifyingRef.current = true;
@@ -210,7 +210,7 @@ export default function RequestDetailScreen() {
         payment_method: payMethod,
         provider: payMethod === "card" ? cardProvider : undefined,
         platform: Platform.OS,
-        return_scheme: "errandboy",
+        return_scheme: "olujise",
       });
       if (data.data?.status === "successful" || data.data?.payment_url === null) {
         Alert.alert("Payment Successful", "The errander can now start your errand.");

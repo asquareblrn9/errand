@@ -1,4 +1,4 @@
-# Errand Boy — Architecture & System Design
+# Olujise — Architecture & System Design
 
 > **Last Updated: July 2026**
 > **Status: Active Development**
@@ -9,7 +9,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│                          Errand Boy Platform                         │
+│                          Olujise Platform                         │
 │                                                                      │
 │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────────────────┐ │
 │  │ Next.js   │  │ iOS App  │  │ Android  │  │ Admin Dashboard      │ │

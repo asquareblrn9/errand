@@ -14,5 +14,5 @@ A refund has been initiated for the payment.
 If you have any questions, please contact support.
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

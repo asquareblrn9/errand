@@ -26,7 +26,7 @@ export default function WalletScreen() {
   const fundSubRef = useRef<{ remove: () => void } | null>(null);
   const fundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const verifyingFundRef = useRef(false);
-  // Deep-link entry: errandboy://wallet?payment_ref=FUND-...&provider=paystack
+  // Deep-link entry: olujise://wallet?payment_ref=FUND-...&provider=paystack
   const { payment_ref, provider: deepLinkProvider } = useLocalSearchParams<{ payment_ref?: string; provider?: string }>();
   const deepLinkHandledRef = useRef<string | null>(null);
 
@@ -94,7 +94,7 @@ export default function WalletScreen() {
     }
   };
 
-  // Deep-link entry: errandboy://wallet?payment_ref=FUND-...&provider=paystack
+  // Deep-link entry: olujise://wallet?payment_ref=FUND-...&provider=paystack
   // The completion page redirects here after the provider checkout, so we
   // resume the same server-authoritative verification used on app resume.
   // The status query param is deliberately ignored — the verify endpoint

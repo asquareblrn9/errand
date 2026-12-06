@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Enums;
 
 /**
- * User roles within the Errand Boy platform.
+ * User roles within the Olujise platform.
  *
  * These map directly to Spatie Permission roles.
  * The string values are stored in the roles table 'name' column.

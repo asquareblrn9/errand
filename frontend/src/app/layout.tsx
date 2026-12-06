@@ -24,8 +24,8 @@ const plexMono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Errand Boy — Get Errands Done",
-    template: "%s | Errand Boy",
+    default: "Olujise — Get Errands Done",
+    template: "%s | Olujise",
   },
   description:
     "Nigeria's most trusted on-demand errand platform. Post a request or earn money running errands.",

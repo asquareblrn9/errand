@@ -20,7 +20,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * The completion page providers redirect to after checkout. It deep-links
- * back into the mobile app (errandboy://) with the provider reference so the
+ * back into the mobile app (olujise://) with the provider reference so the
  * app can run its server-side verification.
  */
 class PaymentRedirectTest extends TestCase
@@ -50,7 +50,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/'.$funding->provider_ref.'?status=successful');
 
         $response->assertOk()
-            ->assertSee('errandboy://wallet?payment_ref=FUND-TEST123&status=successful&provider=paystack', false)
+            ->assertSee('olujise://wallet?payment_ref=FUND-TEST123&status=successful&provider=paystack', false)
             ->assertSee('Payment Successful', false);
     }
 
@@ -70,7 +70,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/'.$funding->provider_ref);
 
         $response->assertOk()
-            ->assertSee('errandboy://wallet?payment_ref=FUND-FLW123&status=pending&provider=flutterwave', false);
+            ->assertSee('olujise://wallet?payment_ref=FUND-FLW123&status=pending&provider=flutterwave', false);
     }
 
     #[Test]
@@ -109,7 +109,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/'.$payment->provider_ref.'?status=failed');
 
         $response->assertOk()
-            ->assertSee("errandboy://requests/{$request->id}?payment_ref=EB-TEST123&status=failed", false)
+            ->assertSee("olujise://requests/{$request->id}?payment_ref=EB-TEST123&status=failed", false)
             ->assertSee('Payment Failed', false);
     }
 
@@ -119,7 +119,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/UNKNOWN-REF');
 
         $response->assertOk()
-            ->assertDontSee('errandboy://', false);
+            ->assertDontSee('olujise://', false);
     }
 
     private function createUser(): User

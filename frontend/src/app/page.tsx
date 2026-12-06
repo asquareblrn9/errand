@@ -38,7 +38,7 @@ export default function LandingPage() {
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
               <Package className="w-5 h-5 text-primary-foreground" />
             </div>
-            <span className="text-xl font-bold text-foreground">Errand Boy</span>
+            <span className="text-xl font-bold text-foreground">Olujise</span>
           </div>
           <div className="flex items-center gap-3">
             <Link href="/login">
@@ -88,7 +88,7 @@ export default function LandingPage() {
         <section className="py-16 bg-muted">
           <div className="max-w-7xl mx-auto px-4 lg:px-8">
             <h2 className="text-3xl font-bold text-center text-foreground mb-12">
-              Why Errand Boy?
+              Why Olujise?
             </h2>
             <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-4">
               {FEATURES.map((feat) => (
@@ -114,7 +114,7 @@ export default function LandingPage() {
           <div className="max-w-3xl mx-auto px-4 lg:px-8 text-center">
             <h2 className="text-3xl font-bold text-foreground mb-4">Ready to get started?</h2>
             <p className="text-muted-foreground mb-8">
-              Join thousands of Nigerians who trust Errand Boy for their daily
+              Join thousands of Nigerians who trust Olujise for their daily
               errands. Whether you need something delivered or want to earn
               money running errands — we&apos;ve got you.
             </p>
@@ -136,7 +136,7 @@ export default function LandingPage() {
 
       <footer className="border-t border-border py-8 bg-card">
         <div className="max-w-7xl mx-auto px-4 lg:px-8 text-center text-sm text-muted-foreground">
-          &copy; {new Date().getFullYear()} Errand Boy. All rights reserved.
+          &copy; {new Date().getFullYear()} Olujise. All rights reserved.
         </div>
       </footer>
     </div>

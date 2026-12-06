@@ -42,7 +42,7 @@ class SendPhoneVerificationSms implements ShouldQueue
     {
         $sms->send(
             $this->phone,
-            "Your Errand Boy verification code is {$this->code}. It expires in 30 minutes."
+            "Your Olujise verification code is {$this->code}. It expires in 30 minutes."
         );
     }
 }

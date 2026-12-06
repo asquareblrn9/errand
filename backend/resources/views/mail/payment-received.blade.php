@@ -18,5 +18,5 @@ View Request
 Get started before the SLA clock begins ticking!
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

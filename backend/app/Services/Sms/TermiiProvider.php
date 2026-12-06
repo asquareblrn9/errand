@@ -30,7 +30,7 @@ class TermiiProvider implements SmsProvider
     {
         $this->baseUrl = (string) config('services.sms.termii.base_url', 'https://v4.api.termii.com');
         $this->apiKey = (string) config('services.sms.termii.api_key', '');
-        $this->senderId = (string) config('services.sms.termii.sender_id', 'ErrandBoy');
+        $this->senderId = (string) config('services.sms.termii.sender_id', 'Olujise');
         $this->channel = (string) config('services.sms.termii.channel', 'generic');
     }
 

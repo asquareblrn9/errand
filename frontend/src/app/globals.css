@@ -49,7 +49,7 @@
 }
 
 :root {
-  /* Brand Colors — ErrandGuy design system */
+  /* Brand Colors — Olujise design system */
   --background: #F8F9FA;
   --foreground: #0A1628;
   --card: #FFFFFF;
@@ -144,7 +144,7 @@
   --sidebar-ring: #00A86B;
 }
 
-/* ── ErrandGuy design utilities ─────────────────────────── */
+/* ── Olujise design utilities ─────────────────────────── */
 
 /* Table style per design: uppercase 11px headers, hover rows, no bottom border on last row */
 .eg-table {

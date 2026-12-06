@@ -16,5 +16,5 @@ View Request
 If you don't respond, the original SLA timer will continue running.
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

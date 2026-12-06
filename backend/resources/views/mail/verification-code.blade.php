@@ -3,7 +3,7 @@
 
 Hi {{ $name }},
 
-Welcome to Errand Boy! Use the verification code below to verify your email address:
+Welcome to Olujise! Use the verification code below to verify your email address:
 
 <x-mail::panel>
 **{{ $code }}**
@@ -16,5 +16,5 @@ Verify Email
 </x-mail::button>
 
 Thanks,<br>
-The Errand Boy Team
+The Olujise Team
 </x-mail::message>

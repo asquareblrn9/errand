@@ -46,8 +46,8 @@ export default function RootLayout() {
 
   // Deep link routing — after payment the provider redirects to the backend
   // completion page, which deep-links back into the app:
-  //  - errandboy://requests/{id}?payment_ref=EB-XXXX&status=successful
-  //  - errandboy://wallet?payment_ref=FUND-XXXX&provider=paystack
+  //  - olujise://requests/{id}?payment_ref=EB-XXXX&status=successful
+  //  - olujise://wallet?payment_ref=FUND-XXXX&provider=paystack
   const pendingDeepLinkRef = useRef<Href | null>(null);
 
   const routePaymentDeepLink = (url: string): Href | null => {

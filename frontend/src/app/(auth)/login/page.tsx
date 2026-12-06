@@ -163,7 +163,7 @@ export default function LoginPage() {
           <LogIn className="w-6 h-6 text-primary" />
         </div>
         <CardTitle className="text-2xl font-bold">Welcome back</CardTitle>
-        <CardDescription>Sign in to your Errand Boy account</CardDescription>
+        <CardDescription>Sign in to your Olujise account</CardDescription>
       </CardHeader>
       <CardContent>
         <form

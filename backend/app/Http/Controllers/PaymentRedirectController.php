@@ -16,8 +16,8 @@ class PaymentRedirectController extends Controller
      *
      * The page immediately deep-links back into the mobile app so the user
      * returns to where they initiated payment:
-     *  - errandboy://requests/{id}?payment_ref=...  (bid card payments)
-     *  - errandboy://wallet?payment_ref=...         (wallet funding)
+     *  - olujise://requests/{id}?payment_ref=...  (bid card payments)
+     *  - olujise://wallet?payment_ref=...         (wallet funding)
      * The app then verifies server-side. A manual fallback link is rendered
      * for browsers that block the automatic navigation.
      */
@@ -32,9 +32,9 @@ class PaymentRedirectController extends Controller
         $message = 'You can return to the app to continue.';
 
         if ($payment) {
-            $deepLink = "errandboy://requests/{$payment->request_id}?payment_ref={$payment->provider_ref}&status={$status}";
+            $deepLink = "olujise://requests/{$payment->request_id}?payment_ref={$payment->provider_ref}&status={$status}";
         } elseif ($funding) {
-            $deepLink = "errandboy://wallet?payment_ref={$funding->provider_ref}&status={$status}&provider={$funding->provider}";
+            $deepLink = "olujise://wallet?payment_ref={$funding->provider_ref}&status={$status}&provider={$funding->provider}";
         }
 
         if ($deepLink) {
@@ -69,7 +69,7 @@ class PaymentRedirectController extends Controller
             : '';
 
         $manualLink = $escapedDeepLink
-            ? "<p><a href=\"{$escapedDeepLink}\">Return to the Errand Boy app</a></p>"
+            ? "<p><a href=\"{$escapedDeepLink}\">Return to the Olujise app</a></p>"
             : '';
 
         $html = <<<HTML

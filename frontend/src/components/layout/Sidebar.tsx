@@ -434,7 +434,7 @@ export function Sidebar({ mobile = false, onNavigate }: SidebarProps) {
             )}
             {theme === "dark" ? "Light Mode" : "Dark Mode"}
           </button>
-          <p className="text-[10px] text-[#ADB5BD]">ErrandGuy v2.0</p>
+          <p className="text-[10px] text-[#ADB5BD]">Olujise v2.0</p>
         </div>
       </div>
     </aside>

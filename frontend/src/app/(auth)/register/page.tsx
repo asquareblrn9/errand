@@ -62,7 +62,7 @@ export default function RegisterPage() {
         </div>
         <CardTitle className="text-2xl font-bold">Create your account</CardTitle>
         <CardDescription>
-          Join Errand Boy — get errands done or earn money running them
+          Join Olujise — get errands done or earn money running them
         </CardDescription>
       </CardHeader>
       <CardContent>

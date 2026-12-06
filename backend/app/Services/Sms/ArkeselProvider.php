@@ -28,7 +28,7 @@ class ArkeselProvider implements SmsProvider
     {
         $this->baseUrl = (string) config('services.sms.arkesel.base_url', 'https://sms.arkesel.com');
         $this->apiKey = (string) config('services.sms.arkesel.api_key', '');
-        $this->senderId = (string) config('services.sms.arkesel.sender_id', 'ErrandBoy');
+        $this->senderId = (string) config('services.sms.arkesel.sender_id', 'Olujise');
     }
 
     public function name(): string
