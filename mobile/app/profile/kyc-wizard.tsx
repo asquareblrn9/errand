@@ -7,6 +7,7 @@ import { Chip } from '../../src/components/ui/Chip';
 import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
 import { colors, theme } from '../../src/theme';
 import { kycService } from '../../src/services/kycService';
+import { prepareUpload } from '../../src/utils/uploadImage';
 
 const DOC_TYPES = [
   { value: 'nin', label: 'NIN' },
@@ -46,20 +47,14 @@ export default function KycWizardScreen() {
       ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 })
       : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
     if (res.canceled || !res.assets?.[0]) return null;
-    const a = res.assets[0];
-
-    // Backend only accepts jpg/jpeg/png (≤5 MB) — validate before upload
-    const mime = a.mimeType ?? 'image/jpeg';
-    if (!['image/jpeg', 'image/png'].includes(mime)) {
-      Alert.alert('Unsupported format', 'Please use a JPG or PNG image.');
+    // The backend takes JPG/PNG up to 5 MB: a 1600px JPEG (HEIC converted) fits
+    try {
+      return await prepareUpload(res.assets[0], 'upload');
+    } catch (e) {
+      console.warn('Could not prepare image', e);
+      Alert.alert('Image problem', 'That image could not be read. Please try another one.');
       return null;
     }
-    if (a.fileSize != null && a.fileSize > 5 * 1024 * 1024) {
-      Alert.alert('File too large', 'Images must be 5 MB or smaller.');
-      return null;
-    }
-    const ext = mime === 'image/png' ? 'png' : 'jpg';
-    return { uri: a.uri, name: `upload.${ext}`, type: mime };
   };
 
   const submitIdentity = async () => {

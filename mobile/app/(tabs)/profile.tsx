@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { colors, theme } from '../../src/theme';
 import { useAuthStore } from '../../src/store/authStore';
 import api from '../../src/services/api';
+import { logError } from '../../src/utils/errors';
 
 const menuItems = [
   { icon: '✏️', label: 'Edit Profile', route: '/profile/edit' },
@@ -26,7 +27,7 @@ export default function ProfileScreen() {
   useFocusEffect(useCallback(() => {
     const load = () => api.get('/notifications/count')
       .then(({ data }) => setUnreadCount(Number(data.data?.count ?? 0)))
-      .catch(() => {});
+      .catch((e) => logError('notification count', e));
     load();
     const interval = setInterval(load, 30_000);
     return () => clearInterval(interval);

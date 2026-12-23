@@ -310,7 +310,7 @@ class WalletService
      * withdrawals can't overdraw it. The caller initiates the bank transfer
      * afterwards and must call reverseWithdrawal() if the provider rejects it.
      */
-    public function withdraw(Wallet $wallet, float $amount, array $bankDetails): array
+    public function withdraw(Wallet $wallet, float $amount, array $bankDetails, ?string $idempotencyKey = null): array
     {
         // Fee and minimum come from the admin settings (FeeService); the old
         // config('errandboy.*') keys never existed, so admin changes were ignored.
@@ -324,8 +324,19 @@ class WalletService
             throw new \InvalidArgumentException('Minimum withdrawal amount is ₦'.number_format($min).'.');
         }
 
-        return DB::transaction(function () use ($wallet, $amount, $fee, $netAmount, $bankDetails): array {
+        return DB::transaction(function () use ($wallet, $amount, $fee, $netAmount, $bankDetails, $idempotencyKey): array {
             $locked = $this->lockRow($wallet);
+
+            // Under the wallet lock, so two requests with the same key can't both pass
+            if ($idempotencyKey !== null) {
+                $existing = Withdrawal::where('user_id', $locked->user_id)
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->first();
+
+                if ($existing) {
+                    return ['transaction' => $existing->walletTransaction, 'withdrawal' => $existing, 'replayed' => true];
+                }
+            }
 
             if ($locked->available_balance + 0.001 < $amount) {
                 throw new \InvalidArgumentException('Insufficient available balance.');
@@ -360,9 +371,10 @@ class WalletService
                 'account_name' => $bankDetails['account_name'],
                 'narration' => $bankDetails['narration'] ?? 'Olujise earnings withdrawal',
                 'status' => 'pending',
+                'idempotency_key' => $idempotencyKey,
             ]);
 
-            return ['transaction' => $txn, 'withdrawal' => $withdrawal];
+            return ['transaction' => $txn, 'withdrawal' => $withdrawal, 'replayed' => false];
         });
     }
 

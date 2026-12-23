@@ -7,6 +7,7 @@ import { StatusPill } from '../../src/components/ui/StatusPill';
 import { colors, theme } from '../../src/theme';
 import { disputeService } from '../../src/services/disputeService';
 import { useAuthStore } from '../../src/store/authStore';
+import { loadFailed } from '../../src/utils/errors';
 
 interface DisputeDetail {
   id: string; reason: string; description: string; status: string;
@@ -23,7 +24,7 @@ export default function DisputeDetailScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const fetch = async () => {
-    try { const { data } = await disputeService.getById(id!); setDispute(data.data as unknown as DisputeDetail); } catch { /* ignore */ }
+    try { const { data } = await disputeService.getById(id!); setDispute(data.data as unknown as DisputeDetail); } catch (e) { loadFailed('this dispute', e); }
   };
   useEffect(() => { fetch(); }, [id]);
 

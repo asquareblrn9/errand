@@ -6,6 +6,7 @@ import { Card } from '../../src/components/ui/Card';
 import { colors, theme } from '../../src/theme';
 import api from '../../src/services/api';
 import type { ApiResponse } from '../../src/types/api';
+import { loadFailed, logError } from '../../src/utils/errors';
 
 interface PublicProfile {
   id: string; name: string; role: string; kyc_tier: number;
@@ -22,13 +23,13 @@ export default function PublicProfileScreen() {
     if (!id) return;
     api.get<ApiResponse<PublicProfile>>(`/users/${id}/profile`)
       .then(({ data }) => setProfile(data.data))
-      .catch(() => {});
+      .catch((e) => loadFailed('this profile', e));
     api.get(`/users/${id}/ratings`)
       .then(({ data }) => {
         setRating(data.meta?.average_rating ?? null);
         setRatingCount(data.meta?.total ?? 0);
       })
-      .catch(() => {});
+      .catch((e) => logError('profile ratings', e));
   }, [id]);
 
   if (!profile) {

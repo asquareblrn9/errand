@@ -6,6 +6,7 @@ import { requestService } from '../../src/services/requestService';
 import { bidService } from '../../src/services/bidService';
 import { stripHtml } from '../../src/utils/format';
 import type { RequestDetail } from '../../src/types/request';
+import { loadFailed } from '../../src/utils/errors';
 
 /** Parse free-text durations like "45 minutes", "2 hours", "1hr" into minutes. */
 function parseMinutes(text: string): number | null {
@@ -27,7 +28,7 @@ export default function PlaceBidScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    requestService.getById(id!).then(({ data }) => setRequest(data.data)).catch(() => {});
+    requestService.getById(id!).then(({ data }) => setRequest(data.data)).catch((e) => loadFailed('this request', e));
   }, [id]);
 
   const goods = parseFloat(goodsAmount) || 0;

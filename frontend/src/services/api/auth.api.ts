@@ -54,7 +54,8 @@ export const authApi = {
   verify2FA: (payload: Verify2FARequest) =>
     apiClient.post("/auth/verify-2fa", payload),
 
-  disable2FA: () => apiClient.post("/auth/disable-2fa"),
+  /** Needs a current code from the authenticator app. */
+  disable2FA: (code: string) => apiClient.post("/auth/disable-2fa", { code }),
 
   getSessions: () =>
     apiClient.get<ApiResponse<Session[]>>("/auth/sessions").then(extractData),

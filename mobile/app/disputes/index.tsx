@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } fr
 import { router } from 'expo-router';
 import { colors, theme } from '../../src/theme';
 import { disputeService } from '../../src/services/disputeService';
+import { loadFailed } from '../../src/utils/errors';
 
 interface Dispute { id: string; reason: string; status: string; raised_by?: { name: string }; errander?: { name: string }; opened_at: string; }
 
@@ -12,7 +13,7 @@ export default function DisputesScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetch = async () => {
-    try { const { data } = await disputeService.myDisputes(); setDisputes(data.data as unknown as Dispute[]); } catch {} finally { setLoading(false); setRefreshing(false); }
+    try { const { data } = await disputeService.myDisputes(); setDisputes(data.data as unknown as Dispute[]); } catch (e) { loadFailed('your disputes', e); } finally { setLoading(false); setRefreshing(false); }
   };
   useEffect(() => { fetch(); }, []);
 

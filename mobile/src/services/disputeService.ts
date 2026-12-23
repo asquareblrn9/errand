@@ -1,5 +1,6 @@
 import api from './api';
 import type { ApiResponse } from '../types/api';
+import { UPLOAD_TIMEOUT_MS } from '../utils/uploadImage';
 
 export interface DisputeCreatedData {
   id: string;
@@ -33,10 +34,12 @@ export const disputeService = {
     fd.append('reason', data.reason);
     fd.append('description', data.description);
     for (const file of data.evidence ?? []) {
-      fd.append('evidence', file as any);
+      // [] so PHP reads a list; a repeated plain key keeps only the last file
+      fd.append('evidence[]', file as any);
     }
     return api.post<ApiResponse<DisputeCreatedData>>('/disputes', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: UPLOAD_TIMEOUT_MS,
     });
   },
   respond: (id: string, response: string) => api.post(`/disputes/${id}/respond`, { response }),

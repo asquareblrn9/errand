@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, Loader2 } from "lucide-react";
@@ -96,6 +96,9 @@ export function WithdrawDialog() {
   const [noBankError, setNoBankError] = useState("");
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [withdrawProvider, setWithdrawProvider] = useState<PaymentGateway>("paystack");
+  // One key per attempt: retrying the same amount after a network error reuses
+  // it, so the server can't debit twice. Cleared once the server has answered.
+  const attemptRef = useRef<{ key: string; sig: string } | null>(null);
 
   const bank = bankStatus?.bank_account;
 
@@ -104,13 +107,19 @@ export function WithdrawDialog() {
       setValidationErrors({ amount: `Minimum ₦${minWithdrawal.toLocaleString()}` });
       return;
     }
+    if (loading) return;
     setValidationErrors({});
     setLoading(true);
+    const sig = `${parseFloat(amount)}|${withdrawProvider}`;
+    if (attemptRef.current?.sig !== sig) {
+      attemptRef.current = { key: crypto.randomUUID(), sig };
+    }
     try {
-      const result = await walletApi.withdraw({
-        amount: parseFloat(amount),
-        provider: withdrawProvider,
-      });
+      const result = await walletApi.withdraw(
+        { amount: parseFloat(amount), provider: withdrawProvider },
+        attemptRef.current.key,
+      );
+      attemptRef.current = null;
       if (result.pending) {
         toast.warning("Withdrawal processing", `${result.message ?? "We'll confirm it shortly."} Ref: ${result.reference}`);
       } else {
@@ -122,6 +131,8 @@ export function WithdrawDialog() {
       setAmount("");
       setNoBankError("");
     } catch (err) {
+      // No response (network/timeout): keep the key so a retry is the same attempt
+      if ((err as { response?: unknown })?.response) attemptRef.current = null;
       const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
       if (code === "no_bank_account") {
         setNoBankError("You need a verified bank account to withdraw. Add your bank account first.");

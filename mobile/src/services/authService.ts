@@ -17,7 +17,8 @@ export const authService = {
   verifyPhone: (code: string) => api.post('/auth/verify-phone', { code }),
   enable2FA: () => api.post('/auth/enable-2fa'),
   verify2FA: (code: string) => api.post('/auth/verify-2fa', { code }),
-  disable2FA: () => api.post('/auth/disable-2fa'),
+  // The server requires a current authenticator code to turn 2FA off
+  disable2FA: (code: string) => api.post('/auth/disable-2fa', { code }),
   getSessions: () => api.get('/auth/sessions'),
   revokeSession: (id: string) => api.delete(`/auth/sessions/${id}`),
 };

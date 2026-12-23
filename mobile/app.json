@@ -23,7 +23,9 @@
       },
       "package": "ng.errandboy.app",
       "permissions": [
-        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_BIOMETRIC"
+      ],
+      "blockedPermissions": [
         "android.permission.USE_FINGERPRINT"
       ]
     },
@@ -32,9 +34,28 @@
       "expo-secure-store",
       "expo-splash-screen",
       "expo-font",
-      "expo-local-authentication",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Olujise uses Face ID to unlock the app when you turn on biometric unlock."
+        }
+      ],
       "expo-notifications",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Olujise needs your photos to set a profile picture, upload ID documents and attach dispute evidence.",
+          "cameraPermission": "Olujise uses the camera for your verification selfie and document photos.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Olujise uses your location to pin errands and show nearby jobs."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -44,6 +65,14 @@
       "eas": {
         "projectId": "21ad6d46-78ae-418c-8170-b14663264d68"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/21ad6d46-78ae-418c-8170-b14663264d68",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

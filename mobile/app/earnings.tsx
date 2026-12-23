@@ -10,6 +10,7 @@ import { StatTile } from '../src/components/ui/StatTile';
 import { StatusPill } from '../src/components/ui/StatusPill';
 import type { ErranderEarningsSummary } from '../src/types/errander';
 import type { WalletData, Transaction } from '../src/types/wallet';
+import { loadFailed } from '../src/utils/errors';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -34,7 +35,7 @@ export default function EarningsScreen() {
       setSummary(eRes.data.data);
       setWallet(wRes.data.data);
       setTransactions(tRes.data.data);
-    } catch {} finally { setRefreshing(false); }
+    } catch (e) { loadFailed('earnings', e); } finally { setRefreshing(false); }
   };
 
   useEffect(() => { fetch(); }, []);

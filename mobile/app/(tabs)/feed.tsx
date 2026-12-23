@@ -7,6 +7,7 @@ import { useLocationStore } from '../../src/store/locationStore';
 import { useAuthStore } from '../../src/store/authStore';
 import { Chip } from '../../src/components/ui/Chip';
 import type { RequestItem } from '../../src/types/request';
+import { loadFailed } from '../../src/utils/errors';
 
 const RADIUS_KM = 3; // default search radius, shown in the header
 
@@ -56,7 +57,7 @@ export default function FeedScreen() {
     try {
       const loc = useLocationStore.getState();
       if (loc.permission !== 'denied' && !loc.latitude) {
-        await loc.fetchLocation().catch(() => {});
+        await loc.fetchLocation(); // never throws: sets permission 'denied' instead
       }
       const { latitude, longitude } = useLocationStore.getState();
       if (latitude && longitude) {
@@ -69,7 +70,7 @@ export default function FeedScreen() {
       }
       const { data } = await requestService.feed(params);
       setRequests(data.data);
-    } catch {} finally { setLoading(false); setRefreshing(false); }
+    } catch (e) { loadFailed('the job feed', e); } finally { setLoading(false); setRefreshing(false); }
   };
   useEffect(() => { fetch(); }, [categoryId, sort, budgetMax]);
 

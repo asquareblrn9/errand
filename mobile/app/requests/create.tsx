@@ -4,9 +4,10 @@ import {
   TouchableOpacity, Switch, Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { colors, theme } from "../../src/theme";
+import { colors } from "../../src/theme";
 import { requestService } from "../../src/services/requestService";
 import api from "../../src/services/api";
+import { useLocationStore } from "../../src/store/locationStore";
 import type { Category } from "../../src/types/request";
 
 interface PlacePrediction {
@@ -29,7 +30,8 @@ export default function CreateRequestScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [form, setForm] = useState({
     title: "", description: "", category_id: params.category_id ?? "",
-    location: "", latitude: 0, longitude: 0,
+    // Coordinates come only from a picked place or the device: never a guess
+    location: "", latitude: null as number | null, longitude: null as number | null,
     budget_hint: "", sla_minutes: "", is_urgent: false,
   });
   const [loading, setLoading] = useState(false);
@@ -39,9 +41,15 @@ export default function CreateRequestScreen() {
   const [showPredictions, setShowPredictions] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [resolvingPlace, setResolvingPlace] = useState(false);
+  // Ignore place details that arrive after the user picked something else
+  const placeSeqRef = useRef(0);
 
   const handleLocationChange = (text: string) => {
-    setForm({ ...form, location: text });
+    // Typing changes the address, so the old pin no longer matches it
+    placeSeqRef.current += 1;
+    setResolvingPlace(false);
+    setForm((prev) => ({ ...prev, location: text, latitude: null, longitude: null }));
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (text.length < 3) {
       setPredictions([]);
@@ -57,23 +65,51 @@ export default function CreateRequestScreen() {
           setPredictions(data.predictions);
           setShowPredictions(true);
         }
-      } catch { /* ignore */ }
-      finally { setLocationLoading(false); }
+      } catch (e) {
+        console.warn('Place search failed', e);
+      } finally { setLocationLoading(false); }
     }, 400);
   };
 
   const selectPlace = async (prediction: PlacePrediction) => {
-    setForm({ ...form, location: prediction.description, latitude: 0, longitude: 0 });
+    const seq = ++placeSeqRef.current;
+    setForm((prev) => ({ ...prev, location: prediction.description, latitude: null, longitude: null }));
     setShowPredictions(false);
     setPredictions([]);
+    setResolvingPlace(true);
     try {
-      const res = await api.get(`/places/details?place_id=${prediction.place_id}`);
+      const res = await api.get(`/places/details?place_id=${encodeURIComponent(prediction.place_id)}`);
       const loc = res.data?.location;
-      if (loc) {
+      if (seq !== placeSeqRef.current) return;
+      if (typeof loc?.lat === 'number' && typeof loc?.lng === 'number') {
         setForm((prev) => ({ ...prev, latitude: loc.lat, longitude: loc.lng }));
+      } else {
+        Alert.alert('Location', "We couldn't pin that place. Try another suggestion.");
       }
-    } catch { /* use defaults */ }
+    } catch {
+      if (seq === placeSeqRef.current) Alert.alert('Location', "We couldn't pin that place. Check your connection and pick it again.");
+    } finally {
+      if (seq === placeSeqRef.current) setResolvingPlace(false);
+    }
   };
+
+  const fetchDeviceLocation = useLocationStore((s) => s.fetchLocation);
+  const pinCurrentLocation = async () => {
+    const seq = ++placeSeqRef.current;
+    setShowPredictions(false);
+    setResolvingPlace(true);
+    await fetchDeviceLocation();
+    if (seq !== placeSeqRef.current) return;
+    setResolvingPlace(false);
+    const { latitude, longitude, permission } = useLocationStore.getState();
+    if (permission !== 'granted' || latitude == null || longitude == null) {
+      Alert.alert('Location', 'Allow location access, or search for the address instead.');
+      return;
+    }
+    setForm((prev) => ({ ...prev, location: prev.location || 'My current location', latitude, longitude }));
+  };
+
+  const hasPin = form.latitude != null && form.longitude != null;
 
   useEffect(() => { requestService.categories().then(({ data }) => setCategories(data.data)); }, []);
 
@@ -84,6 +120,12 @@ export default function CreateRequestScreen() {
     if (!form.location) {
       Alert.alert("Required", "Please select a location."); return;
     }
+    if (resolvingPlace) {
+      Alert.alert("Location", "Still finding that location. Try again in a moment."); return;
+    }
+    if (!hasPin) {
+      Alert.alert("Location", "Pick a place from the suggestions, or use your current location, so erranders know where to go."); return;
+    }
     if (form.budget_hint && (parseFloat(form.budget_hint) < 500 || parseFloat(form.budget_hint) > 500000)) {
       Alert.alert("Budget", "Budget must be between ₦500 and ₦500,000."); return;
     }
@@ -93,8 +135,8 @@ export default function CreateRequestScreen() {
         ...form,
         budget_hint: form.budget_hint ? parseFloat(form.budget_hint) : null,
         sla_minutes: form.sla_minutes ? parseInt(form.sla_minutes, 10) : null,
-        latitude: form.latitude || 6.5244,
-        longitude: form.longitude || 3.3792,
+        latitude: form.latitude!,
+        longitude: form.longitude!,
       };
       const { data } = await requestService.create(payload);
       router.replace(`/requests/${data.data.id}`);
@@ -158,12 +200,19 @@ export default function CreateRequestScreen() {
             )}
           </View>
 
+          <TouchableOpacity onPress={pinCurrentLocation} disabled={resolvingPlace} style={styles.currentLocationBtn}>
+            <Text style={styles.currentLocationText}>⌖ Use my current location</Text>
+          </TouchableOpacity>
+
           {form.location !== '' && (
             <View style={styles.locationCard}>
               <View style={styles.locationRow}>
                 <Text style={styles.locationPin}>⌖</Text>
                 <Text style={styles.locationText} numberOfLines={1}>Pickup — {form.location}</Text>
               </View>
+              <Text style={[styles.locationStatus, !hasPin && !resolvingPlace && styles.locationStatusWarn]}>
+                {resolvingPlace ? 'Finding location…' : hasPin ? 'Location pinned' : 'Not pinned: pick a suggestion above'}
+              </Text>
             </View>
           )}
 
@@ -224,6 +273,10 @@ const styles = StyleSheet.create({
   urgentTitle: { fontSize: 13, fontWeight: '600', color: colors.secondary[500] },
   urgentDesc: { fontSize: 11.5, color: colors.neutral[400], marginTop: 2 },
   stickyCta: { padding: 20, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.neutral[100] },
+  locationStatus: { marginTop: 6, fontSize: 12, color: colors.neutral[400] },
+  locationStatusWarn: { color: colors.error },
+  currentLocationBtn: { alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 8 },
+  currentLocationText: { color: colors.primary[500], fontSize: 13, fontWeight: '600' },
   submitBtn: { backgroundColor: colors.primary[500], borderRadius: 15, paddingVertical: 14, alignItems: 'center' },
   submitBtnText: { color: colors.white, fontSize: 14, fontWeight: '700' },
 });

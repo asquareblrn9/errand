@@ -12,6 +12,7 @@ import { StatusPill } from "../../../src/components/ui/StatusPill";
 import api from "../../../src/services/api";
 import { useAuthStore } from "../../../src/store/authStore";
 import type { RequestDetail, BidItem } from "../../../src/types/request";
+import { loadFailed, logError } from '../../../src/utils/errors';
 
 const SORTS = [
   { key: 'best', label: 'Best rated' },
@@ -35,7 +36,12 @@ export default function RequestDetailScreen() {
   const [startingBid, setStartingBid] = useState<string | null>(null);
 
   // Delivery state for the active bid (extensions, cancel, dispute)
-  const [delivery, setDelivery] = useState<DeliveryData | null>(null);
+  const [delivery, setDeliveryState] = useState<DeliveryData | null>(null);
+  const [deliveryLoadedAt, setDeliveryLoadedAt] = useState(0);
+  const setDelivery = (d: DeliveryData | null) => {
+    setDeliveryState(d);
+    setDeliveryLoadedAt(Date.now());
+  };
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   const [cardProviders, setCardProviders] = useState<{ slug: string; name: string }[]>([]);
 
@@ -46,7 +52,7 @@ export default function RequestDetailScreen() {
 
   const fetch = async () => {
     try { const { data } = await requestService.getById(id!); setRequest(data.data); }
-    catch { /* ignore */ } finally { setLoading(false); }
+    catch (e) { loadFailed('this request', e); } finally { setLoading(false); }
   };
   useEffect(() => { fetch(); }, [id]);
 
@@ -59,7 +65,7 @@ export default function RequestDetailScreen() {
     deliveryService.get(activeBid.id)
       .then(({ data }) => setDelivery(data.data))
       .catch(() => setDelivery(null));
-    api.get("/wallet").then(({ data }) => setWalletBalance(data.data?.available_balance ?? null)).catch(() => {});
+    api.get("/wallet").then(({ data }) => setWalletBalance(data.data?.available_balance ?? null)).catch((e) => logError("wallet balance", e));
     api.get("/payments/providers").then(({ data }) => {
       // Backend returns an array of provider slug strings, e.g. ["paystack","flutterwave"]
       const raw = data.data?.providers ?? [];
@@ -72,16 +78,18 @@ export default function RequestDetailScreen() {
         const def = data.data?.default ?? normalized[0].slug;
         setCardProvider(def);
       }
-    }).catch(() => {});
+    }).catch((e) => logError('card providers', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.bids]);
 
   const isOwner = user?.id === request?.requester?.id;
   const isErrander = user?.role === "errander";
 
+  // The server says whether the dispute window is still open; compare against
+  // the time the delivery was loaded, not each render
   const disputeWindowOpen =
     !!delivery?.dispute_window_closes_at &&
-    new Date(delivery.dispute_window_closes_at).getTime() > Date.now();
+    new Date(delivery.dispute_window_closes_at).getTime() > deliveryLoadedAt;
 
   const submitExtension = async () => {
     if (!delivery) return;
@@ -212,7 +220,9 @@ export default function RequestDetailScreen() {
         platform: Platform.OS,
         return_scheme: "olujise",
       });
-      if (data.data?.status === "successful" || data.data?.payment_url === null) {
+      // Only the server's "successful" means paid (wallet payments settle at once).
+      // A missing payment_url is not success: it means no checkout was started.
+      if (data.data?.status === "successful") {
         Alert.alert("Payment Successful", "The errander can now start your errand.");
         setShowPaySheet(false); setPayBid(null);
         fetch();
@@ -235,6 +245,9 @@ export default function RequestDetailScreen() {
         };
         const sub = AppState.addEventListener("change", onAppActive);
         appStateSubRef.current = sub;
+      } else {
+        Alert.alert("Payment not started", data.message || "We couldn't start this payment. Please try again.");
+        fetch();
       }
     } catch (err: any) {
       Alert.alert("Payment Failed", err.response?.data?.message || "Could not process payment");

@@ -16,6 +16,7 @@ import { StatusPill } from '../../src/components/ui/StatusPill';
 import type { ErranderHomeData, NearbyRequest } from '../../src/types/errander';
 import type { RequesterHomeData } from '../../src/types/requester';
 import type { Category } from '../../src/types/request';
+import { loadFailed } from '../../src/utils/errors';
 
 const naira = (n: number) => `₦${Math.round(n).toLocaleString()}`;
 
@@ -66,7 +67,7 @@ export default function HomeScreen() {
       // Try to refresh device location for real distance sorting
       const loc = useLocationStore.getState();
       if (loc.permission !== 'denied' && !loc.latitude) {
-        await loc.fetchLocation().catch(() => {});
+        await loc.fetchLocation(); // never throws: sets permission 'denied' instead
       }
       const { latitude, longitude } = useLocationStore.getState();
       const params = latitude && longitude
@@ -87,7 +88,7 @@ export default function HomeScreen() {
       ]);
       setRequesterHome(homeRes.data.data);
       setRequesterCategories((catRes.data.data ?? []).slice(0, 4));
-    } catch { /* leave previous data */ }
+    } catch (e) { loadFailed('your dashboard', e); /* previous data stays */ }
   }, []);
 
   // Refresh user profile + role dashboard on screen focus

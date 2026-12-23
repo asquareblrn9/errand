@@ -8,6 +8,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import api from '../../src/services/api';
 import type { ApiResponse } from '../../src/types/api';
 import type { UserData } from '../../src/types/api';
+import { prepareUpload, UPLOAD_TIMEOUT_MS } from '../../src/utils/uploadImage';
 
 export default function EditProfileScreen() {
   const user = useAuthStore((s) => s.user);
@@ -35,19 +36,13 @@ export default function EditProfileScreen() {
     }
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
     if (res.canceled || !res.assets?.[0]) return;
-    const a = res.assets[0];
-    // Backend accepts jpeg/png/webp only
-    const mime = a.mimeType ?? 'image/jpeg';
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
-      Alert.alert('Unsupported format', 'Please use a JPG or PNG photo.');
-      return;
-    }
-    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
-    const fd = new FormData();
-    fd.append('avatar', { uri: a.uri, name: `avatar.${ext}`, type: mime } as any);
     setUploading(true);
     try {
-      await api.post('/me/avatar', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      // Any photo (HEIC included) becomes a resized JPEG, which the API accepts
+      const file = await prepareUpload(res.assets[0], 'avatar');
+      const fd = new FormData();
+      fd.append('avatar', file as any);
+      await api.post('/me/avatar', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: UPLOAD_TIMEOUT_MS });
       await fetchUser();
     } catch (err: any) {
       Alert.alert('Error', err.response?.data?.message ?? 'Could not upload photo.');

@@ -114,6 +114,13 @@ class TwoFactorController extends Controller
             ], 400);
         }
 
+        // A signed-in session alone must not be enough to remove 2FA:
+        // require a current code from the authenticator app.
+        $request->validate([
+            'code' => ['required', 'string', 'size:6'],
+        ]);
+        $this->authService->assertTwoFactorCode($user, (string) $request->input('code'));
+
         $this->authService->disableTwoFactor($user);
 
         return response()->json([

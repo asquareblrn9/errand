@@ -257,7 +257,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <GoogleSignInButton mode="login" />
+          <GoogleSignInButton mode="login" onRequires2FA={setTwoFactorTempToken} />
         </form>
       </CardContent>
       <CardFooter className="flex justify-center text-center text-sm">

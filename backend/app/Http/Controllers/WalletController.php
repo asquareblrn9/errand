@@ -380,6 +380,25 @@ class WalletController extends Controller
         /** @var User $user */
         $user = $request->user();
 
+        // One key per withdrawal attempt (clients send a UUID): a retry or a
+        // double tap with the same key returns the first result, never a second debit.
+        $idempotencyKey = $request->header('Idempotency-Key');
+        if ($idempotencyKey !== null && ! preg_match('/^[A-Za-z0-9_\-]{8,100}$/', $idempotencyKey)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid Idempotency-Key header.',
+            ], 422);
+        }
+
+        if ($idempotencyKey !== null) {
+            $previous = \App\Models\Withdrawal::where('user_id', $user->id)
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+            if ($previous) {
+                return $this->replayedWithdrawal($previous);
+            }
+        }
+
         // Guard: cannot withdraw funds that are still in escrow
         $activeEscrow = \App\Models\Bid::where('errander_id', $user->id)
             ->whereHas('request', fn ($q) => $q->whereIn('status', [
@@ -426,6 +445,7 @@ class WalletController extends Controller
                 $wallet,
                 (float) $validated['amount'],
                 $validated,
+                $idempotencyKey,
             );
         } catch (\InvalidArgumentException $e) {
             return response()->json([
@@ -436,6 +456,11 @@ class WalletController extends Controller
 
         /** @var \App\Models\Withdrawal $withdrawal */
         $withdrawal = $result['withdrawal'];
+
+        // A concurrent request with the same key got there first
+        if ($result['replayed']) {
+            return $this->replayedWithdrawal($withdrawal);
+        }
 
         // Record the transfer reference BEFORE calling the provider, so an
         // ambiguous failure (timeout) can still be reconciled by reference.
@@ -530,6 +555,27 @@ class WalletController extends Controller
                 'provider' => $provider,
             ],
         ], 201);
+    }
+
+    /**
+     * The answer for a repeated Idempotency-Key: the first attempt's withdrawal.
+     */
+    private function replayedWithdrawal(\App\Models\Withdrawal $withdrawal): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'This withdrawal was already submitted.',
+            'data' => [
+                'withdrawal_id' => $withdrawal->id,
+                'amount' => $withdrawal->amount,
+                'fee' => $withdrawal->fee,
+                'net_amount' => $withdrawal->net_amount,
+                'reference' => $withdrawal->provider_ref,
+                'provider' => $withdrawal->provider,
+                'status' => $withdrawal->status,
+                'replayed' => true,
+            ],
+        ]);
     }
 
     // ── Payout Bank Account ──────────────────────────────────

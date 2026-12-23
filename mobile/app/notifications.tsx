@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, FlatList, RefreshControl } from 'react-native';
 import { colors, theme } from '../src/theme';
 import api from '../src/services/api';
 import type { ApiResponse } from '../src/types/api';
+import { loadFailed, logError } from '../src/utils/errors';
 
 interface Notification { id: string; action: string; message: string; read: boolean; created_at: string; }
 
@@ -12,13 +13,13 @@ export default function NotificationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const fetch = async () => {
-    try { const { data } = await api.get<ApiResponse<Notification[]>>('/notifications'); setNotifications(data.data as unknown as Notification[]); } catch {} finally { setLoading(false); setRefreshing(false); }
+    try { const { data } = await api.get<ApiResponse<Notification[]>>('/notifications'); setNotifications(data.data as unknown as Notification[]); } catch (e) { loadFailed('notifications', e); } finally { setLoading(false); setRefreshing(false); }
   };
   useEffect(() => { fetch(); }, []);
 
   // Auto mark-read on visit (web parity)
   useEffect(() => {
-    api.post('/notifications/mark-read').catch(() => {});
+    api.post('/notifications/mark-read').catch((e) => logError('mark notifications read', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

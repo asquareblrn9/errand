@@ -131,10 +131,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # --legacy-peer-deps: react-dom 19.3 peer-requires react ^19.3 but the
-      # project pins react 19.2.3 (Expo SDK 56). Remove once aligned.
-      - run: npm install --legacy-peer-deps --no-audit --no-fund
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Expo packages match the SDK
+        run: npx expo install --check
       - name: Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Test
+        run: npm test -- --ci
       - name: Expo config resolves
         run: npx expo config --type public > /dev/null

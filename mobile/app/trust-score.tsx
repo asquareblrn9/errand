@@ -4,6 +4,7 @@ import { colors, theme } from '../src/theme';
 import { erranderService } from '../src/services/erranderService';
 import api from '../src/services/api';
 import type { ApiResponse } from '../src/types/api';
+import { loadFailed } from '../src/utils/errors';
 
 interface TrustData {
   trust_score: number; tier: string; completed_orders: number; average_rating: number;
@@ -14,7 +15,7 @@ export default function TrustScoreScreen() {
   const [data, setData] = useState<TrustData | null>(null);
 
   useEffect(() => {
-    api.get<ApiResponse<TrustData>>('/errander/trust-score').then(({ data: d }) => setData(d.data)).catch(() => {});
+    api.get<ApiResponse<TrustData>>('/errander/trust-score').then(({ data: d }) => setData(d.data)).catch((e) => loadFailed('your trust score', e));
   }, []);
 
   const tierColor = (t: string) => {

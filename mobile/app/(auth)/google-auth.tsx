@@ -26,9 +26,9 @@ export default function GoogleAuthScreen() {
       setLoading(true);
       setError('');
       googleLogin(id_token)
-        .then(() => router.replace('/(tabs)'))
-        .catch(() => {
-          setError('Google sign-in failed. Please try again.');
+        .then(({ requires2FA }) => router.replace(requires2FA ? '/(auth)/login?twofa=1' : '/(tabs)'))
+        .catch((err: any) => {
+          setError(err?.response?.data?.message ?? 'Google sign-in failed. Please try again.');
           setLoading(false);
         });
     } else if (response?.type === 'error') {

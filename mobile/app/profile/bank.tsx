@@ -6,6 +6,7 @@ import { colors, theme } from '../../src/theme';
 import { walletService } from '../../src/services/walletService';
 import { kycService } from '../../src/services/kycService';
 import type { WalletBankAccountStatus } from '../../src/types/wallet';
+import { loadFailed } from '../../src/utils/errors';
 
 interface Bank { name: string; code: string; }
 
@@ -28,7 +29,7 @@ export default function BankScreen() {
     try {
       const { data } = await walletService.getBankAccount();
       setStatus(data.data);
-    } catch {} finally { setLoading(false); setRefreshing(false); }
+    } catch (e) { loadFailed('your bank account', e); } finally { setLoading(false); setRefreshing(false); }
   };
 
   const loadBanks = async () => {

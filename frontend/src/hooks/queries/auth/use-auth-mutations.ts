@@ -91,7 +91,7 @@ export function useVerify2FAMutation() {
 
 export function useDisable2FAMutation() {
   return useMutation({
-    mutationFn: () => authApi.disable2FA(),
+    mutationFn: (code: string) => authApi.disable2FA(code),
   });
 }
 

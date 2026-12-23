@@ -4,12 +4,13 @@ import { router, type Href } from 'expo-router';
 import { colors, theme } from '../../src/theme';
 import { chatService } from '../../src/services/chatService';
 import type { Conversation } from '../../src/types/chat';
+import { loadFailed } from '../../src/utils/errors';
 
 export default function ChatListScreen() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true); const [refreshing, setRefreshing] = useState(false);
   const fetch = async () => {
-    try { const { data } = await chatService.conversations(); setConversations(data.data as unknown as Conversation[]); } catch {} finally { setLoading(false); setRefreshing(false); }
+    try { const { data } = await chatService.conversations(); setConversations(data.data as unknown as Conversation[]); } catch (e) { loadFailed('your chats', e); } finally { setLoading(false); setRefreshing(false); }
   };
   useEffect(() => { fetch(); }, []);
 

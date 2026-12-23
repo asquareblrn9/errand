@@ -18,7 +18,7 @@ class Withdrawal extends Model
         'user_id', 'wallet_transaction_id', 'amount', 'fee', 'net_amount',
         'bank_code', 'account_number', 'account_name', 'narration',
         'status', 'provider', 'provider_ref', 'completed_at',
-        'provider_transfer_id', 'failure_reason', 'failed_at', 'reversed_at', 'last_checked_at',
+        'provider_transfer_id', 'idempotency_key', 'failure_reason', 'failed_at', 'reversed_at', 'last_checked_at',
     ];
 
     /**
@@ -40,5 +40,10 @@ class Withdrawal extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function walletTransaction(): BelongsTo
+    {
+        return $this->belongsTo(WalletTransaction::class);
     }
 }

@@ -47,7 +47,8 @@ export function useFundWalletMutation() {
 export function useWithdrawMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: WithdrawRequest) => walletApi.withdraw(payload),
+    mutationFn: ({ payload, idempotencyKey }: { payload: WithdrawRequest; idempotencyKey: string }) =>
+      walletApi.withdraw(payload, idempotencyKey),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.wallet });
       qc.invalidateQueries({ queryKey: ["wallet"] });

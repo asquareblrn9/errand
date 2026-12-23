@@ -7,6 +7,7 @@ import { chatService } from '../../src/services/chatService';
 import { RequesterRatingCard } from '../../src/components/RequesterRatingCard';
 import api from '../../src/services/api';
 import { useAuthStore } from '../../src/store/authStore';
+import { loadFailed, logError, apiMessage } from '../../src/utils/errors';
 
 const ERRANDER_STOPS = ['Accepted', 'In progress', 'Submitted', 'Confirmed', 'Paid'];
 const REQUESTER_STOPS = ['Posted', 'Paid', 'In progress', 'Confirm', 'Done'];
@@ -54,7 +55,7 @@ export default function ActiveJobScreen() {
   const [resendIn, setResendIn] = useState(0);
 
   // ── SLA countdown + delivery actions (web parity) ────────
-  const [clock, setClock] = useState(Date.now());
+  const [clock, setClock] = useState(() => Date.now());
   const [updateMessage, setUpdateMessage] = useState('');
   const [showExtension, setShowExtension] = useState(false);
   const [extMinutes, setExtMinutes] = useState('');
@@ -86,7 +87,7 @@ export default function ActiveJobScreen() {
         const { data } = await chatService.conversations();
         const convo = (data.data as any[]).find((c) => c.request_id === dRes.data.data.request.id);
         if (convo) setConversationId(convo.id);
-      } catch { /* chat optional */ }
+      } catch (e) { logError('job chat lookup', e); /* chat is optional */ }
     } catch {
       try {
         const { data } = await api.get<{ data: any[] }>('/my/bids');
@@ -99,7 +100,7 @@ export default function ActiveJobScreen() {
             total_amount: found.total_amount,
           });
         }
-      } catch { /* ignore */ }
+      } catch (e) { loadFailed('this job', e); }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -202,7 +203,7 @@ export default function ActiveJobScreen() {
         if (data.data.request.status === 'completed' || data.data.request.status === 'funds_released') {
           paidRef.current = true;
         }
-      } catch { /* ignore */ }
+      } catch (e) { logError('job poll', e); }
     }, 15_000);
     return () => clearInterval(interval);
   }, [submitted, justConfirmed, bidId, ratingWindowOpen]);
@@ -595,7 +596,7 @@ export default function ActiveJobScreen() {
         bid && (
           <View style={styles.stickyCta}>
             {isErrander && bid.status === 'payment_made' ? (
-              <TouchableOpacity style={styles.primaryBtn} onPress={() => api.post(`/deliveries/${bidId}/start`).then(fetchAll).catch(() => {})}>
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => api.post(`/deliveries/${bidId}/start`).then(fetchAll).catch((e) => Alert.alert('Could not start', apiMessage(e, 'Please try again.')))}>
                 <Text style={styles.primaryBtnText}>Start Errand</Text>
               </TouchableOpacity>
             ) : bid.status === 'completed' ? (

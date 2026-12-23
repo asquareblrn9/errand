@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { OtpInput } from "@/components/shared/OtpInput";
 import { QrCode } from "@/components/shared/QrCode";
+import { getApiErrorMessage } from "@/lib/error-handler";
 import {
   useEnable2FAMutation,
   useVerify2FAMutation,
@@ -14,7 +15,9 @@ import {
 import { Shield, Loader2 } from "lucide-react";
 
 export function TwoFactorSection() {
-  const { user } = useAuthStore();
+  const { user, fetchUser } = useAuthStore();
+  const [disableOpen, setDisableOpen] = useState(false);
+  const [disableCode, setDisableCode] = useState("");
   const enableMutation = useEnable2FAMutation();
   const verifyMutation = useVerify2FAMutation();
   const disableMutation = useDisable2FAMutation();
@@ -50,6 +53,7 @@ export function TwoFactorSection() {
       setQrCode(null);
       setSecret(null);
       setCode("");
+      await fetchUser();
       setMessage("Two-factor authentication enabled successfully!");
     } catch {
       setError("Invalid verification code.");
@@ -57,14 +61,20 @@ export function TwoFactorSection() {
   };
 
 
-  const handleDisable = async () => {
+  // Turning 2FA off needs a current code: a signed-in session alone isn't enough
+  const handleDisable = async (value: string = disableCode) => {
+    if (value.length !== 6 || disableMutation.isPending) return;
     setError("");
     setMessage("");
     try {
-      await disableMutation.mutateAsync();
+      await disableMutation.mutateAsync(value);
+      setDisableOpen(false);
+      setDisableCode("");
+      await fetchUser();
       setMessage("Two-factor authentication has been disabled.");
-    } catch {
-      setError("Failed to disable 2FA.");
+    } catch (err) {
+      setDisableCode("");
+      setError(getApiErrorMessage(err, "Invalid verification code."));
     }
   };
 
@@ -137,13 +147,37 @@ export function TwoFactorSection() {
         </div>
       )}
 
-      {isEnabled ? (
+      {isEnabled && disableOpen ? (
+        <div className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Enter the 6-digit code from your authenticator app to turn off two-factor authentication.
+          </p>
+          <OtpInput
+            value={disableCode}
+            onChange={(val) => {
+              setDisableCode(val);
+              setError("");
+              if (val.length === 6) void handleDisable(val);
+            }}
+            disabled={disableMutation.isPending}
+            length={6}
+          />
+          <div className="flex gap-2">
+            <Button variant="destructive" onClick={() => handleDisable()} disabled={disableCode.length !== 6 || isProcessing}>
+              {disableMutation.isPending ? "Disabling..." : "Confirm disable"}
+            </Button>
+            <Button variant="ghost" onClick={() => { setDisableOpen(false); setDisableCode(""); setError(""); }}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : isEnabled ? (
         <Button
           variant="destructive"
-          onClick={handleDisable}
+          onClick={() => setDisableOpen(true)}
           disabled={isProcessing}
         >
-          {disableMutation.isPending ? "Disabling..." : "Disable 2FA"}
+          Disable 2FA
         </Button>
       ) : !showSetup ? (
         <Button

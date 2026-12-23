@@ -4,20 +4,16 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Auth;
 
-use App\Enums\UserRole;
-use App\Enums\UserStatus;
 use App\Http\Controllers\Auth\Concerns\RefreshTokenCookie;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
-use App\Models\RefreshToken;
 use App\Models\User;
 use App\Services\AuthService;
 use App\Services\FileUploadService;
+use App\Services\GoogleIdTokenVerifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Str;
 
 /**
  * AuthController
@@ -93,40 +89,7 @@ class AuthController extends Controller
             device: $request->only(['device_name', 'device_type']),
         );
 
-        // If 2FA is required, return early with the temp token
-        if (! empty($result['requires_2fa'])) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Two-factor authentication is required.',
-                'data' => [
-                    'requires_2fa' => true,
-                    'temp_token' => $result['temp_token'],
-                ],
-            ]);
-        }
-
-        return $this->deliverRefreshToken($request, response()->json([
-            'success' => true,
-            'message' => 'Login successful.',
-            'data' => [
-                'user' => [
-                    'id' => $result['user']->id,
-                    'name' => $result['user']->name,
-                    'email' => $result['user']->email,
-                    'phone' => $result['user']->phone,
-                    'role' => $result['user']->role->value,
-                    'status' => $result['user']->status->value,
-                    'kyc_tier' => $result['user']->kyc_tier,
-                    'email_verified' => $result['user']->email_verified_at !== null,
-                    'phone_verified' => $result['user']->phone_verified_at !== null,
-                    'avatar_url' => $result['user']->avatar_url,
-                ],
-                'token' => $result['token']->plainTextToken,
-                'token_type' => 'Bearer',
-                'refresh_token' => $result['refresh_token']['plain_text'],
-                'expires_at' => now()->addDays(30)->toISOString(),
-            ],
-        ]));
+        return $this->sessionResponse($request, $result, 'Login successful.');
     }
 
     /**
@@ -146,28 +109,7 @@ class AuthController extends Controller
             code: $request->input('code'),
         );
 
-        return $this->deliverRefreshToken($request, response()->json([
-            'success' => true,
-            'message' => 'Login successful.',
-            'data' => [
-                'user' => [
-                    'id' => $result['user']->id,
-                    'name' => $result['user']->name,
-                    'email' => $result['user']->email,
-                    'phone' => $result['user']->phone,
-                    'role' => $result['user']->role->value,
-                    'status' => $result['user']->status->value,
-                    'kyc_tier' => $result['user']->kyc_tier,
-                    'email_verified' => $result['user']->email_verified_at !== null,
-                    'phone_verified' => $result['user']->phone_verified_at !== null,
-                    'avatar_url' => $result['user']->avatar_url,
-                ],
-                'token' => $result['token']->plainTextToken,
-                'token_type' => 'Bearer',
-                'refresh_token' => $result['refresh_token']['plain_text'],
-                'expires_at' => now()->addDays(30)->toISOString(),
-            ],
-        ]));
+        return $this->sessionResponse($request, $result, 'Login successful.');
     }
 
     /*
@@ -181,7 +123,7 @@ class AuthController extends Controller
      *
      * POST /auth/google
      */
-    public function googleLogin(Request $request): JsonResponse
+    public function googleLogin(Request $request, GoogleIdTokenVerifier $verifier): JsonResponse
     {
         $request->validate([
             'id_token' => ['required', 'string'],
@@ -189,10 +131,15 @@ class AuthController extends Controller
             'device_type' => ['nullable', 'string', 'in:android,ios,web'],
         ]);
 
-        $idToken = $request->input('id_token');
+        // Without a client ID there is no way to tell our tokens from anyone else's
+        if (! $verifier->isConfigured()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Google sign-in is not available.',
+            ], 503);
+        }
 
-        // Verify the ID token with Google
-        $payload = $this->verifyGoogleIdToken($idToken);
+        $payload = $verifier->verify($request->input('id_token'));
 
         if (! $payload) {
             return response()->json([
@@ -201,75 +148,44 @@ class AuthController extends Controller
             ], 401);
         }
 
-        $googleId = $payload['sub'];
-        $email = $payload['email'];
-        $name = $payload['name'] ?? '';
-        $avatarUrl = $payload['picture'] ?? null;
-        $emailVerified = $payload['email_verified'] ?? false;
+        $result = $this->authService->loginWithGoogle(
+            $payload,
+            $request->only(['device_name', 'device_type']),
+        );
 
-        // Find existing user by google_id or email
-        $user = User::where('google_id', $googleId)->first()
-            ?? User::where('email', $email)->first();
+        return $this->sessionResponse(
+            $request,
+            $result,
+            $result['is_new_user'] ? 'Account created successfully.' : 'Login successful.',
+            $result['is_new_user'] ? 201 : 200,
+        );
+    }
 
-        $isNewUser = false;
-
-        if (! $user) {
-            // Register new user from Google
-            $isNewUser = true;
-            $user = User::create([
-                'name' => $name,
-                'email' => $email,
-                'google_id' => $googleId,
-                'email_verified_at' => $emailVerified ? now() : null,
-                'avatar_url' => $avatarUrl,
-                'password' => null,
-                'role' => UserRole::Requester,
-                'status' => UserStatus::Active,
-                'kyc_tier' => 0,
-            ]);
-
-            $user->assignRole('requester');
-        } elseif (! $user->google_id) {
-            // Link Google account to existing email user
-            $user->update([
-                'google_id' => $googleId,
-                'email_verified_at' => $user->email_verified_at ?? ($emailVerified ? now() : null),
-                'avatar_url' => $user->avatar_url ?? $avatarUrl,
+    /**
+     * The response for a finished sign-in step: either the 2FA challenge or
+     * the user with their tokens.
+     *
+     * @param  array<string, mixed>  $result  From AuthService login methods
+     */
+    private function sessionResponse(Request $request, array $result, string $message, int $status = 200): JsonResponse
+    {
+        if (! empty($result['requires_2fa'])) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Two-factor authentication is required.',
+                'data' => [
+                    'requires_2fa' => true,
+                    'temp_token' => $result['temp_token'],
+                ],
             ]);
         }
 
-        // Create Sanctum token
-        $tokenName = $request->input('device_name', $request->input('device_type', 'google-login'));
-        $token = $user->createToken($tokenName, ['*']);
-
-        // Record device metadata
-        $token->accessToken->update([
-            'device_type' => $request->input('device_type'),
-            'device_name' => $request->input('device_name'),
-            'ip_address' => $request->ip(),
-        ]);
-
-        // Generate refresh token
-        $refreshToken = $this->authService->login(
-            login: $email,
-            password: '', // Will fail Hash::check — use direct token creation instead
-            device: $request->only(['device_name', 'device_type']),
-        );
-
-        // Actually, skip the normal login flow since Google users have no password.
-        // Generate refresh token directly via the auth service's internal mechanism.
-        // We'll issue it inline.
-        $refreshTokenModel = RefreshToken::create([
-            'access_token_id' => $token->accessToken->getKey(),
-            'user_id' => $user->id,
-            'token' => hash('sha256', $plainRefresh = Str::random(80)),
-            'token_family' => Str::random(40),
-            'expires_at' => now()->addDays(30),
-        ]);
+        /** @var User $user */
+        $user = $result['user'];
 
         return $this->deliverRefreshToken($request, response()->json([
             'success' => true,
-            'message' => $isNewUser ? 'Account created successfully.' : 'Login successful.',
+            'message' => $message,
             'data' => [
                 'user' => [
                     'id' => $user->id,
@@ -283,51 +199,12 @@ class AuthController extends Controller
                     'phone_verified' => $user->phone_verified_at !== null,
                     'avatar_url' => $user->avatar_url,
                 ],
-                'token' => $token->plainTextToken,
+                'token' => $result['token']->plainTextToken,
                 'token_type' => 'Bearer',
-                'refresh_token' => $plainRefresh,
+                'refresh_token' => $result['refresh_token']['plain_text'],
                 'expires_at' => now()->addDays(30)->toISOString(),
             ],
-        ]));
-    }
-
-    /**
-     * Verify a Google ID token and return its payload.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function verifyGoogleIdToken(string $idToken): ?array
-    {
-        try {
-            $client = new \Google_Client(['client_id' => config('services.google.client_id')]);
-            $payload = $client->verifyIdToken($idToken);
-
-            return $payload ?: null;
-        } catch (\Exception) {
-            // Fallback: verify via HTTP if client library fails
-            try {
-                $response = Http::get(
-                    'https://oauth2.googleapis.com/tokeninfo',
-                    ['id_token' => $idToken]
-                );
-
-                if ($response->successful()) {
-                    $data = $response->json();
-
-                    // Verify the token is issued for our app
-                    $clientId = config('services.google.client_id');
-                    if ($clientId && ($data['aud'] ?? '') !== $clientId) {
-                        return null;
-                    }
-
-                    return $data;
-                }
-            } catch (\Exception) {
-                return null;
-            }
-
-            return null;
-        }
+        ], $status));
     }
 
     /*

@@ -37,6 +37,12 @@ return [
 
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
+        // Every OAuth client whose ID tokens may sign users in (the token's "aud")
+        'client_ids' => array_filter([
+            env('GOOGLE_CLIENT_ID'),
+            env('GOOGLE_ANDROID_CLIENT_ID'),
+            env('GOOGLE_IOS_CLIENT_ID'),
+        ]),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'maps_api_key' => env('GOOGLE_MAPS_API_KEY'),
     ],

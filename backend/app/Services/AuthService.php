@@ -159,6 +159,92 @@ class AuthService
             ]);
         }
 
+        return $this->beginSession($user, $device, ['auth_field' => $field]);
+    }
+
+    /**
+     * Sign in (or sign up) with a verified Google ID token payload.
+     *
+     * Same rules as a password login: account status is checked and 2FA is
+     * enforced. An existing account is linked by email only when Google says
+     * the address is verified, so nobody can claim an account through an
+     * unverified Google email.
+     *
+     * @param  array<string, mixed>  $payload  From GoogleIdTokenVerifier::verify()
+     * @return array{user?: User, token?: NewAccessToken, refresh_token?: array, requires_2fa?: bool, temp_token?: string, is_new_user: bool}
+     *
+     * @throws ValidationException
+     */
+    public function loginWithGoogle(array $payload, array $device = []): array
+    {
+        $googleId = (string) $payload['sub'];
+        $email = strtolower((string) $payload['email']);
+        $emailVerified = (bool) ($payload['email_verified'] ?? false);
+
+        /** @var User|null $user */
+        $user = User::where('google_id', $googleId)->first();
+        $isNewUser = false;
+
+        if (! $user) {
+            if (! $emailVerified) {
+                throw ValidationException::withMessages([
+                    'id_token' => ['Your Google email address is not verified. Verify it with Google or sign in with your password.'],
+                ]);
+            }
+
+            $user = User::whereRaw('lower(email) = ?', [$email])->first();
+
+            if ($user) {
+                if ($user->google_id && $user->google_id !== $googleId) {
+                    throw ValidationException::withMessages([
+                        'id_token' => ['This email is linked to a different Google account.'],
+                    ]);
+                }
+
+                $user->update([
+                    'google_id' => $googleId,
+                    'email_verified_at' => $user->email_verified_at ?? now(),
+                    'avatar_url' => $user->avatar_url ?? ($payload['picture'] ?? null),
+                ]);
+
+                AuditLog::log('user.google_linked', $user, $user, null, null, ['ip' => request()->ip()]);
+            } else {
+                $isNewUser = true;
+                $user = DB::transaction(function () use ($payload, $email, $googleId): User {
+                    $user = User::create([
+                        'name' => (string) ($payload['name'] ?? strstr($email, '@', true)),
+                        'email' => $email,
+                        'google_id' => $googleId,
+                        'email_verified_at' => now(),
+                        'avatar_url' => $payload['picture'] ?? null,
+                        'password' => null,
+                        'role' => UserRole::Requester,
+                        'status' => UserStatus::Active,
+                        'kyc_tier' => 0,
+                    ]);
+                    $user->assignRole('requester');
+
+                    return $user;
+                });
+
+                AuditLog::log('user.registered', $user, $user, null, null, ['method' => 'google']);
+            }
+        }
+
+        return $this->beginSession($user, $device, ['method' => 'google']) + ['is_new_user' => $isNewUser];
+    }
+
+    /**
+     * After the user has proven who they are: check the account can sign in,
+     * then either ask for the 2FA code or issue tokens.
+     *
+     * @param  array<string, mixed>  $meta  Extra audit fields
+     * @return array{user?: User, token?: NewAccessToken, refresh_token?: array, requires_2fa?: bool, temp_token?: string}
+     *
+     * @throws ValidationException
+     */
+    private function beginSession(User $user, array $device, array $meta = []): array
+    {
         // Check account status
         if (! $user->canLogin()) {
             throw ValidationException::withMessages([
@@ -184,8 +270,7 @@ class AuthService
                 now()->addMinutes(10)
             );
 
-            AuditLog::log('user.login_2fa_required', $user, $user, null, null, [
-                'auth_field' => $field,
+            AuditLog::log('user.login_2fa_required', $user, $user, null, null, $meta + [
                 'ip' => request()->ip(),
             ]);
 
@@ -210,8 +295,7 @@ class AuthService
         $refreshToken = $this->issueRefreshToken($user, $token->accessToken->getKey());
 
         // Audit
-        AuditLog::log('user.login', $user, $user, null, null, [
-            'auth_field' => $field,
+        AuditLog::log('user.login', $user, $user, null, null, $meta + [
             'ip' => request()->ip(),
         ]);
 
@@ -259,7 +343,9 @@ class AuthService
         // verifyKeyNewer rejects a code from a time slot already used, so a
         // sniffed code can't be replayed within its 30-second window.
         $lastSlotKey = "2fa_last_slot:{$user->id}";
-        $slot = $google2fa->verifyKeyNewer($secret, $code, Cache::get($lastSlotKey));
+        // Old slot defaults to 0 (not null): with null the library returns
+        // `true` instead of the matched slot, and the replay check never arms.
+        $slot = $google2fa->verifyKeyNewer($secret, $code, (int) Cache::get($lastSlotKey, 0));
 
         if ($slot === false) {
             // Cap guesses per login: 5 wrong codes kill the temp token, so
@@ -781,6 +867,49 @@ class AuthService
     /**
      * Disable two-factor authentication.
      */
+    /**
+     * Check a code from the user's authenticator app for a sensitive action
+     * by an already signed-in user (e.g. turning 2FA off).
+     *
+     * Same replay protection as login (a code's time slot is single-use) and
+     * at most 5 wrong codes per 15 minutes, so a stolen session can't
+     * brute-force its way past 2FA.
+     *
+     * @throws ValidationException
+     */
+    public function assertTwoFactorCode(User $user, string $code): void
+    {
+        $attemptsKey = "2fa_confirm_attempts:{$user->id}";
+        if ((int) Cache::get($attemptsKey, 0) >= 5) {
+            throw ValidationException::withMessages([
+                'code' => ['Too many invalid codes. Try again in 15 minutes.'],
+            ]);
+        }
+
+        $secret = $user->two_factor_secret ? decrypt($user->two_factor_secret) : null;
+        $lastSlotKey = "2fa_last_slot:{$user->id}";
+        $slot = $secret
+            ? (new Google2FA)->verifyKeyNewer($secret, $code, (int) Cache::get($lastSlotKey, 0))
+            : false;
+
+        if ($slot === false) {
+            $attempts = (int) Cache::increment($attemptsKey);
+            if ($attempts === 1) {
+                Cache::put($attemptsKey, 1, now()->addMinutes(15));
+            }
+            if ($attempts >= 5) {
+                AuditLog::log('security.2fa_confirm_attempts_exhausted', $user, $user, null, null, ['ip' => request()->ip()]);
+            }
+
+            throw ValidationException::withMessages([
+                'code' => ['Invalid verification code.'],
+            ]);
+        }
+
+        Cache::put($lastSlotKey, $slot, now()->addMinutes(5));
+        Cache::forget($attemptsKey);
+    }
+
     public function disableTwoFactor(User $user): void
     {
         $user->update([

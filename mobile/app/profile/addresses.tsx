@@ -5,6 +5,7 @@ import { Chip } from '../../src/components/ui/Chip';
 import { colors, theme } from '../../src/theme';
 import api from '../../src/services/api';
 import type { ApiResponse } from '../../src/types/api';
+import { loadFailed } from '../../src/utils/errors';
 
 interface Address { id: string; label: string; address_line_1: string; address_line_2: string | null; city: string; state: string; is_default: boolean; }
 
@@ -19,7 +20,7 @@ export default function AddressesScreen() {
   const [form, setForm] = useState({ label: 'home' as typeof LABELS[number], address_line_1: '', address_line_2: '', city: '', state: '', is_default: false });
 
   const fetch = async () => {
-    try { const { data } = await api.get<ApiResponse<Address[]>>('/me/addresses'); setAddresses(data.data); } catch {} finally { setLoading(false); }
+    try { const { data } = await api.get<ApiResponse<Address[]>>('/me/addresses'); setAddresses(data.data); } catch (e) { loadFailed('your addresses', e); } finally { setLoading(false); }
   };
   useEffect(() => { fetch(); }, []);
 

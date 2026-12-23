@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { router, type Href } from 'expo-router';
 import api from './api';
+import { logError } from '../utils/errors';
 
 /**
  * Push notifications (FCM HTTP v1 on the backend).
@@ -107,7 +108,7 @@ function routeFor(data: Record<string, unknown>): Href | null {
 export function startPushListeners(): () => void {
   const tokenSub = Notifications.addPushTokenListener((token) => {
     if (Platform.OS === 'android' && typeof token.data === 'string') {
-      sendTokenToServer(token.data).catch(() => {});
+      sendTokenToServer(token.data).catch((e) => logError('push token refresh', e));
     }
   });
 
@@ -125,7 +126,7 @@ export function startPushListeners(): () => void {
       openFrom(response);
       return Notifications.clearLastNotificationResponseAsync();
     })
-    .catch(() => {});
+    .catch((e) => logError('launch notification', e));
 
   return () => {
     tokenSub.remove();

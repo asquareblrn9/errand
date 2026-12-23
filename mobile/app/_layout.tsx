@@ -11,18 +11,24 @@ import { JetBrainsMono_400Regular, JetBrainsMono_600SemiBold } from "@expo-googl
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "../src/store/authStore";
 import { registerForPushNotifications, startPushListeners } from "../src/services/push";
+import { AppLock } from "../src/components/AppLock";
+import * as Sentry from "@sentry/react-native";
+import { initMonitoring, isMonitoringEnabled } from "../src/services/monitoring";
+
+initMonitoring();
 
 const queryClient = new QueryClient();
-const SPLASH_TIMEOUT = 5000; // 5s max splash
 
+// Rejects only if the splash is already hidden: nothing to do
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-export default function RootLayout() {
+function RootLayout() {
   const colorScheme = useColorScheme();
   const restoreSession = useAuthStore((s) => s.restoreSession);
   const isLoading = useAuthStore((s) => s.isLoading);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const user = useAuthStore((s) => s.user);
+  const restoreError = useAuthStore((s) => s.restoreError);
 
   // Load brand fonts (Sora headings / Inter body / JetBrains Mono amounts) —
   // matches the web design system.
@@ -33,17 +39,14 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});
+    if (fontsLoaded) SplashScreen.hideAsync().catch(() => { /* already hidden */ });
   }, [fontsLoaded]);
 
+  // restoreSession always settles (requests time out), so there is no splash
+  // timer: forcing isLoading off early used to send signed-in users to login.
   useEffect(() => {
     restoreSession();
-    const timer = setTimeout(() => {
-      const store = useAuthStore as any;
-      if (store.setState) store.setState({ isLoading: false });
-    }, SPLASH_TIMEOUT);
-    return () => clearTimeout(timer);
-  }, []);
+  }, [restoreSession]);
 
   // Push: register this device once signed in (every launch, which keeps
   // the token fresh), and handle token rotation + notification taps.
@@ -101,7 +104,8 @@ export default function RootLayout() {
   }, [linkingUrl]);
 
   useEffect(() => {
-    if (isLoading) return;
+    // Offline with no cached user: stay on the splash screen, which offers a retry
+    if (isLoading || restoreError) return;
     if (isAuthenticated && user?.email_verified) {
       if (pendingDeepLinkRef.current) {
         const href = pendingDeepLinkRef.current;
@@ -115,7 +119,7 @@ export default function RootLayout() {
     } else {
       router.replace("/(auth)/login");
     }
-  }, [isLoading, isAuthenticated, user?.email_verified]);
+  }, [isLoading, isAuthenticated, user?.email_verified, restoreError]);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -125,6 +129,10 @@ export default function RootLayout() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="(tabs)" />
       </Stack>
+      <AppLock />
     </QueryClientProvider>
   );
 }
+
+// Sentry.wrap catches render crashes; without a DSN the plain layout is used
+export default isMonitoringEnabled ? Sentry.wrap(RootLayout) : RootLayout;

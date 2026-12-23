@@ -7,6 +7,7 @@ import { stripHtml } from '../../../src/utils/format';
 import { StatusPill } from '../../../src/components/ui/StatusPill';
 import { Chip } from '../../../src/components/ui/Chip';
 import type { RequestItem } from '../../../src/types/request';
+import { loadFailed } from '../../../src/utils/errors';
 
 const FILTERS = [
   { key: '', label: 'All' },
@@ -36,7 +37,7 @@ export default function MyRequestsScreen() {
       const params = filter ? { status: filter } : undefined;
       const { data } = await requestService.myRequests(params);
       setRequests(data.data);
-    } catch { /* ignore */ } finally { setLoading(false); setRefreshing(false); }
+    } catch (e) { loadFailed('your requests', e); } finally { setLoading(false); setRefreshing(false); }
   };
   useEffect(() => { fetch(); }, [filter]);
 

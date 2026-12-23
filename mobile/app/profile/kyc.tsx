@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { colors, theme } from '../../src/theme';
 import { kycService, type KycStatusData } from '../../src/services/kycService';
 import { StatusPill } from '../../src/components/ui/StatusPill';
+import { loadFailed } from '../../src/utils/errors';
 
 function statusConfig(status: string | undefined, complete: boolean): { label: string; tone: string } {
   switch (status) {
@@ -36,7 +37,7 @@ export default function KycScreen() {
     try {
       const { data } = await kycService.status();
       setData(data.data);
-    } catch { /* keep previous */ } finally { setLoading(false); setRefreshing(false); }
+    } catch (e) { loadFailed('your verification status', e); /* previous data stays */ } finally { setLoading(false); setRefreshing(false); }
   }, []);
 
   useFocusEffect(useCallback(() => { fetch(); }, [fetch]));

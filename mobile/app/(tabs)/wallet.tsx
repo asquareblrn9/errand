@@ -3,9 +3,10 @@ import { View, Text, StyleSheet, ScrollView, Modal, TextInput, Alert, RefreshCon
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { Button } from '../../src/components/ui/Button';
 import { colors, theme } from '../../src/theme';
-import { walletService, type WalletFundingGateway } from '../../src/services/walletService';
+import { walletService, newIdempotencyKey, type PublicSettings, type WalletFundingGateway } from '../../src/services/walletService';
 import { useAuthStore } from '../../src/store/authStore';
 import type { WalletData, Transaction, WalletBankAccountStatus } from '../../src/types/wallet';
+import { loadFailed } from '../../src/utils/errors';
 
 export default function WalletScreen() {
   const user = useAuthStore((s) => s.user);
@@ -20,6 +21,10 @@ export default function WalletScreen() {
   const [gateway, setGateway] = useState<WalletFundingGateway>('paystack');
   const [refreshing, setRefreshing] = useState(false);
   const [funding, setFunding] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [fees, setFees] = useState<PublicSettings>({ min_withdrawal: 1000, withdrawal_fee_pct: 1.5, withdrawal_fee_cap: 200 });
+  // One key per attempt; kept after a network error so a retry can't debit twice
+  const withdrawAttemptRef = useRef<{ key: string; amount: number } | null>(null);
 
   // Active funding verification state (survives app background/foreground)
   const fundRef = useRef<{ reference: string; provider: WalletFundingGateway } | null>(null);
@@ -40,7 +45,7 @@ export default function WalletScreen() {
       setWallet(wRes.data.data);
       setTransactions(tRes.data.data as unknown as Transaction[]);
       if (bRes) setBankStatus(bRes.data.data);
-    } catch {} finally { setLoading(false); setRefreshing(false); }
+    } catch (e) { loadFailed('your wallet', e); } finally { setLoading(false); setRefreshing(false); }
   };
   useEffect(() => { fetch(); }, []);
 
@@ -146,16 +151,41 @@ export default function WalletScreen() {
       setFunding(false);
     }
   };
+  useEffect(() => {
+    if (!isErrander) return;
+    walletService.publicSettings()
+      .then(({ data }) => setFees((f) => ({ ...f, ...data.data })))
+      .catch(() => { /* keep the defaults; the server enforces the real rules */ });
+  }, [isErrander]);
+
+  const withdrawFee = (amt: number) => Math.min((amt * fees.withdrawal_fee_pct) / 100, fees.withdrawal_fee_cap);
+
   const handleWithdraw = async () => {
+    if (withdrawing) return;
     const amt = parseFloat(amount);
-    if (!amt || amt < 1000) { Alert.alert('Minimum withdrawal', 'You can withdraw at least ₦1,000.'); return; }
+    if (!amt || amt < fees.min_withdrawal) { Alert.alert('Minimum withdrawal', `You can withdraw at least ₦${fees.min_withdrawal.toLocaleString()}.`); return; }
     if (amt > 1000000) { Alert.alert('Maximum withdrawal', 'You can withdraw up to ₦1,000,000 at a time.'); return; }
+    if (withdrawAttemptRef.current?.amount !== amt) {
+      withdrawAttemptRef.current = { key: newIdempotencyKey(), amount: amt };
+    }
+    setWithdrawing(true);
     try {
       // The bank account is resolved against Flutterwave's bank list —
       // route the payout through the same provider (web parity: provider toggle).
-      await walletService.withdraw({ amount: amt, provider: 'flutterwave' });
+      const res = await walletService.withdraw({ amount: amt, provider: 'flutterwave' }, withdrawAttemptRef.current.key);
+      withdrawAttemptRef.current = null;
       setShowWithdraw(false); setAmount(''); fetch();
+      if (res.status === 202) {
+        Alert.alert('Withdrawal processing', `${res.data.message ?? "We'll confirm it shortly."}${res.data.data.reference ? `\nRef: ${res.data.data.reference}` : ''}`);
+      } else if (res.data.data.replayed) {
+        Alert.alert('Already submitted', 'This withdrawal was already sent. Check your transactions.');
+      } else {
+        Alert.alert('Withdrawal initiated', `₦${Number(res.data.data.net_amount).toLocaleString()} will arrive in your bank within 24 hours.`);
+      }
     } catch (err: any) {
+      // The server answered, so this attempt is over; without an answer keep the key for a retry
+      if (err.response) withdrawAttemptRef.current = null;
+      fetch();
       const code = err.response?.data?.code;
       if (code === 'no_bank_account') {
         Alert.alert('No bank account', err.response?.data?.message ?? 'Add your bank account first.', [
@@ -163,8 +193,13 @@ export default function WalletScreen() {
           { text: 'Add Bank', onPress: () => { setShowWithdraw(false); router.push('/profile/bank' as Href); } },
         ]);
       } else {
-        Alert.alert('Withdrawal failed', err.response?.data?.message ?? 'Could not process withdrawal.');
+        Alert.alert(
+          'Withdrawal failed',
+          err.response?.data?.message ?? 'No response from the server. Check your connection and tap Withdraw again; you will not be charged twice.',
+        );
       }
+    } finally {
+      setWithdrawing(false);
     }
   };
 
@@ -248,10 +283,13 @@ export default function WalletScreen() {
               </View>
             </View>
           )}
-          <Text style={styles.feeNote}>Fee: 1.5% (capped at ₦200)</Text>
+          <Text style={styles.feeNote}>
+            Fee: {fees.withdrawal_fee_pct}% (capped at ₦{fees.withdrawal_fee_cap.toLocaleString()}) · Minimum ₦{fees.min_withdrawal.toLocaleString()}
+            {parseFloat(amount) > 0 ? ` · You receive ₦${(parseFloat(amount) - withdrawFee(parseFloat(amount))).toLocaleString()}` : ''}
+          </Text>
           <View style={styles.modalButtons}>
-            <Button title="Cancel" variant="ghost" onPress={() => setShowWithdraw(false)} />
-            <Button title="Withdraw" onPress={handleWithdraw} disabled={!bankStatus?.bank_account || !amount} />
+            <Button title="Cancel" variant="ghost" onPress={() => setShowWithdraw(false)} disabled={withdrawing} />
+            <Button title="Withdraw" onPress={handleWithdraw} loading={withdrawing} disabled={!bankStatus?.bank_account || !amount} />
           </View>
         </View></View>
       </Modal>

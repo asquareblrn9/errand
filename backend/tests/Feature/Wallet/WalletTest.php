@@ -262,6 +262,42 @@ class WalletTest extends TestCase
     }
 
     #[Test]
+    public function repeating_an_idempotency_key_does_not_withdraw_twice(): void
+    {
+        Http::fake([
+            config('services.paystack.base_url').'/transferrecipient' => Http::response([
+                'status' => true, 'data' => ['recipient_code' => 'RCP_test'],
+            ], 200),
+            config('services.paystack.base_url').'/transfer' => Http::response([
+                'status' => true, 'data' => ['transfer_code' => 'TRF_test', 'reference' => 'TRF-TEST', 'status' => 'success'],
+            ], 200),
+        ]);
+
+        $user = $this->createUser();
+        $token = $user->createToken('test')->plainTextToken;
+        $this->createWalletWithBalance($user, 50000);
+        $this->createBankAccount($user);
+
+        $send = fn (string $key) => $this->withToken($token)
+            ->withHeader('Idempotency-Key', $key)
+            ->postJson('/api/v1/wallet/withdraw', ['amount' => 10000]);
+
+        $first = $send('3f1c2b9e-0a4d-4c55-9e0b-6a2f7d1c8e01')->assertCreated();
+        $send('3f1c2b9e-0a4d-4c55-9e0b-6a2f7d1c8e01')->assertOk()
+            ->assertJsonPath('data.replayed', true)
+            ->assertJsonPath('data.withdrawal_id', $first->json('data.withdrawal_id'));
+
+        $this->assertSame(1, \App\Models\Withdrawal::where('user_id', $user->id)->count());
+        $this->assertEquals(40000, $this->withToken($token)->getJson('/api/v1/wallet')->json('data.balance'));
+
+        // A new attempt (new key) is a new withdrawal
+        $send('7d0e5a3b-1b2c-4d3e-8f9a-0b1c2d3e4f50')->assertCreated();
+        $this->assertEquals(30000, $this->withToken($token)->getJson('/api/v1/wallet')->json('data.balance'));
+
+        $send('bad key!')->assertStatus(422);
+    }
+
+    #[Test]
     public function withdraw_without_bank_account_returns_422_no_bank_account(): void
     {
         $user = $this->createUser();

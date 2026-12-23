@@ -7,6 +7,7 @@ import { ScreenHeader } from '../../src/components/ui/ScreenHeader';
 import { Card } from '../../src/components/ui/Card';
 import { colors, theme } from '../../src/theme';
 import { disputeService, type DisputeEvidenceFile } from '../../src/services/disputeService';
+import { prepareUpload } from '../../src/utils/uploadImage';
 
 const SUGGESTIONS = [
   'Errander marked complete but I never received my item',
@@ -41,11 +42,16 @@ export default function NewDisputeScreen() {
       selectionLimit: 5 - evidence.length,
     });
     if (res.canceled) return;
-    const files = res.assets.slice(0, 5 - evidence.length).map((a) => {
-      const ext = (a.fileName ?? a.uri).split('.').pop()?.toLowerCase() ?? 'jpg';
-      return { uri: a.uri, name: `evidence.${ext}`, type: a.mimeType ?? 'image/jpeg' };
-    });
-    setEvidence((prev) => [...prev, ...files]);
+    try {
+      // Photos are resized to JPEG; videos pass through
+      const files = await Promise.all(
+        res.assets.slice(0, 5 - evidence.length).map((a, i) => prepareUpload(a, `evidence-${Date.now()}-${i}`)),
+      );
+      setEvidence((prev) => [...prev, ...files]);
+    } catch (e) {
+      console.warn('Could not prepare evidence', e);
+      Alert.alert('Attachment problem', 'One of those files could not be read. Please try again.');
+    }
   };
 
   const submit = async () => {

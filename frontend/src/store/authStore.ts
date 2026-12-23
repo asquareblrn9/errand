@@ -49,7 +49,7 @@ interface AuthState {
   login: (payload: LoginPayload) => Promise<{ requires_2fa: boolean; temp_token: string } | undefined>;
   completeLogin2FA: (tempToken: string, code: string) => Promise<void>;
   register: (payload: RegisterPayload) => Promise<{ email: string } | undefined>;
-  googleLogin: (idToken: string) => Promise<void>;
+  googleLogin: (idToken: string) => Promise<{ requires_2fa: boolean; temp_token: string } | undefined>;
   logout: () => Promise<void>;
   fetchUser: () => Promise<void>;
   setUser: (user: UserData) => void;
@@ -129,6 +129,11 @@ export const useAuthStore = create<AuthState>()(
           const { data } = await api.post<ApiResponse<LoginResponse>>("/auth/google", {
             id_token: idToken,
           });
+          if (data.data.requires_2fa && data.data.temp_token) {
+            set({ isLoading: false });
+            return { requires_2fa: true, temp_token: data.data.temp_token };
+          }
+
           startSession(data.data, "Google login");
           set({ user: data.data.user!, isAuthenticated: true, isLoading: false, loadError: null });
         } catch (error) {

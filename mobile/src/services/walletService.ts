@@ -20,6 +20,28 @@ export interface VerifyFundingResult {
   status?: 'pending';
 }
 
+export interface WithdrawResult {
+  withdrawal_id: string;
+  amount: number;
+  fee: number;
+  net_amount: number;
+  reference?: string;
+  status?: string;
+  replayed?: boolean;
+}
+
+export interface PublicSettings {
+  min_withdrawal: number;
+  withdrawal_fee_pct: number;
+  withdrawal_fee_cap: number;
+}
+
+/** Unique per attempt; the server accepts [A-Za-z0-9_-]{8,100}. */
+export function newIdempotencyKey(): string {
+  const rand = () => Math.random().toString(36).slice(2, 12);
+  return `${Date.now().toString(36)}-${rand()}${rand()}`;
+}
+
 export const walletService = {
   get: () => api.get<ApiResponse<WalletData>>('/wallet'),
   // platform tells the backend to use the mobile deep-link completion page
@@ -30,8 +52,15 @@ export const walletService = {
     api.post<ApiResponse<VerifyFundingResult>>('/wallet/verify-payment', { reference, provider }),
   transactions: () => api.get<ApiResponse<Transaction[]>>('/wallet/transactions'),
   // Payouts go to the saved verified bank account — no bank fields needed
-  withdraw: (data: { amount: number; provider?: string }) =>
-    api.post<ApiResponse<{ withdrawal_id: string; amount: number; fee: number; net_amount: number }>>('/wallet/withdraw', data),
+  // Reuse the same idempotencyKey when retrying one attempt: the server then
+  // returns the first result instead of debiting again.
+  // 201 = transfer started, 202 = outcome unknown (settled later), 200 = key already used.
+  withdraw: (data: { amount: number; provider?: string }, idempotencyKey: string) =>
+    api.post<ApiResponse<WithdrawResult>>('/wallet/withdraw', data, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    }),
+  /** Admin-set fees and limits (same source as the web). */
+  publicSettings: () => api.get<ApiResponse<PublicSettings>>('/settings/public'),
   getBankAccount: () => api.get<ApiResponse<WalletBankAccountStatus>>('/wallet/bank-account'),
   banks: (provider = 'flutterwave') =>
     api.get<ApiResponse<{ name: string; code: string }[]>>(`/wallet/banks?provider=${provider}`),

@@ -49,10 +49,16 @@ export const walletApi = {
       )
       .then(extractData),
 
-  /** 200 = transfer started; 202 = outcome unknown, settled later by the API. */
-  withdraw: (payload: WithdrawRequest) =>
+  /**
+   * 201 = transfer started; 202 = outcome unknown, settled later by the API;
+   * 200 = this key was already used, so the first attempt's result comes back.
+   * Reuse the same idempotencyKey when retrying one attempt.
+   */
+  withdraw: (payload: WithdrawRequest, idempotencyKey: string) =>
     apiClient
-      .post<ApiResponse<WithdrawResponse>>("/wallet/withdraw", payload)
+      .post<ApiResponse<WithdrawResponse>>("/wallet/withdraw", payload, {
+        headers: { "Idempotency-Key": idempotencyKey },
+      })
       .then((res) => ({ ...res.data.data, pending: res.status === 202, message: res.data.message })),
 
   getBankAccount: () =>

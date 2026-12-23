@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, ScrollView, TouchableOpacity } from 'react-native';
-import { Link, router } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -19,7 +19,10 @@ export default function LoginScreen() {
   const login = useAuthStore((s) => s.login);
   const completeLogin2FA = useAuthStore((s) => s.completeLogin2FA);
   const [error, setError] = useState('');
-  const [step2FA, setStep2FA] = useState(false);
+  // Google sign-in sends 2FA accounts here (?twofa=1) with the challenge already in the store
+  const { twofa } = useLocalSearchParams<{ twofa?: string }>();
+  const hasPending2FA = useAuthStore((s) => !!s.pending2FATempToken);
+  const [step2FA, setStep2FA] = useState(twofa === '1' && hasPending2FA);
   const [twoFactorCode, setTwoFactorCode] = useState('');
   const [verifying2FA, setVerifying2FA] = useState(false);
   const googleEnabled = !!process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
