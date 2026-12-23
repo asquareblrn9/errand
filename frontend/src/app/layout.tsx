@@ -1,25 +1,33 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import { Sora, Inter, IBM_Plex_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { AppProviders } from "./providers";
 import "./globals.css";
 
-const sora = Sora({
+// Fonts are bundled from ./fonts (Fontsource, OFL-1.1) rather than
+// next/font/google, so builds never depend on reaching Google Fonts.
+// Sora and Inter are variable fonts, so one file covers every weight.
+const sora = localFont({
+  src: "./fonts/sora-latin-wght-normal.woff2",
   variable: "--font-sora",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  weight: "100 800",
+  display: "swap",
 });
 
-const inter = Inter({
+const inter = localFont({
+  src: "./fonts/inter-latin-wght-normal.woff2",
   variable: "--font-inter",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const plexMono = IBM_Plex_Mono({
+const plexMono = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-mono-latin-500-normal.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/ibm-plex-mono-latin-600-normal.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-plex-mono",
-  subsets: ["latin"],
-  weight: ["500", "600"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
