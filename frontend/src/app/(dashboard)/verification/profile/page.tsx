@@ -1,16 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowLeft, ArrowRight, User, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useKycStatus, useUpdateKycProfile } from "@/hooks/queries/kyc/use-kyc";
+import { useUpdateKycProfile } from "@/hooks/queries/kyc/use-kyc";
 import { useAuthStore } from "@/store/authStore";
 import { toast } from "@/store/toastStore";
 import Link from "next/link";
@@ -44,10 +44,8 @@ const NIGERIAN_STATES = [
 ];
 
 export default function KycProfilePage() {
-  const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const fetchUser = useAuthStore((s) => s.fetchUser);
-  const { data: kyc } = useKycStatus();
   const updateProfile = useUpdateKycProfile();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);

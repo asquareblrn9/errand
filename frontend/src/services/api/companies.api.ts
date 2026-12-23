@@ -10,6 +10,10 @@ import type {
 // ── Companies ──────────────────────────────────────────────
 
 export const companiesApi = {
+  /** Companies the signed-in user owns or belongs to. */
+  listMine: () =>
+    apiClient.get<ApiResponse<Company[]>>("/companies").then(extractData),
+
   create: (payload: CreateCompanyRequest) =>
     apiClient
       .post<ApiResponse<{ id: string }>>("/companies", payload)

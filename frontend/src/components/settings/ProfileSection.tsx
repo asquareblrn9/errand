@@ -10,7 +10,7 @@ import api from "@/lib/api";
 import type { ApiResponse, UserData } from "@/types/api";
 
 export function ProfileSection() {
-  const { user, setUser, token } = useAuthStore();
+  const { user, setUser } = useAuthStore();
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [phone, setPhone] = useState(user?.phone || "");

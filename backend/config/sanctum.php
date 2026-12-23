@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Access tokens are short-lived; clients renew them with the 30-day
+    // refresh token (POST /auth/refresh) when they get a 401.
+    'expiration' => env('SANCTUM_EXPIRATION', 60),
 
     /*
     |--------------------------------------------------------------------------

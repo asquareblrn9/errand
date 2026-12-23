@@ -2,14 +2,23 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Search } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AdminBreadcrumb } from "@/components/shared/AdminBreadcrumb";
 import { ListSkeleton } from "@/components/shared/SkeletonLoader";
 import api from "@/lib/api";
+import type { ApiResponse } from "@/types/api";
+
+interface AuditLogRow {
+  id: string;
+  action: string;
+  user: { id: string; name: string; email: string } | null;
+  model_type: string | null;
+  model_id: string | null;
+  ip_address: string | null;
+  created_at: string;
+}
 
 export default function AuditLogsPage() {
   const [page, setPage] = useState(1);
@@ -17,12 +26,14 @@ export default function AuditLogsPage() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["admin", "audit-logs", page],
     queryFn: async () => {
-      const res = await api.get(`/notifications?per_page=30&page=${page}`);
-      return (res.data as any).data as any[];
+      // Platform audit trail (admin only), not the admin's own notifications
+      const res = await api.get<ApiResponse<AuditLogRow[]>>(`/admin/audit-logs?per_page=30&page=${page}`);
+      return { rows: res.data.data, meta: res.data.meta };
     },
   });
 
-  const logs = data ?? [];
+  const logs = data?.rows ?? [];
+  const lastPage = data?.meta?.last_page ?? 1;
 
   return (
     <div className="max-w-6xl space-y-6">
@@ -42,7 +53,7 @@ export default function AuditLogsPage() {
             <table className="w-full text-sm">
               <thead><tr className="border-b border-border"><th className="text-left py-2 px-4 text-xs uppercase text-muted-foreground">Action</th><th className="text-left py-2 px-4 text-xs uppercase text-muted-foreground">User</th><th className="text-left py-2 px-4 text-xs uppercase text-muted-foreground">IP</th><th className="text-left py-2 px-4 text-xs uppercase text-muted-foreground">Date</th></tr></thead>
               <tbody>
-                {logs.map((log: any) => (
+                {logs.map((log) => (
                   <tr key={log.id} className="border-b border-border/50 hover:bg-muted/30">
                     <td className="py-2 px-4"><Badge variant="outline" className="font-mono text-xs">{log.action}</Badge></td>
                     <td className="py-2 px-4">{log.user?.name ?? "System"}</td>
@@ -55,7 +66,7 @@ export default function AuditLogsPage() {
           )}
           <div className="flex justify-center gap-2 p-4 border-t border-border">
             <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(page + 1)}>Next</Button>
+            <Button variant="outline" size="sm" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</Button>
           </div>
         </CardContent>
       </Card>

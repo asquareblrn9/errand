@@ -27,7 +27,7 @@ class BankAccountTest extends TestCase
         [$user, $token] = $this->user();
 
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('044', '0123456789'))
-            ->assertCreated();
+            ->assertOk();
 
         $this->assertNull($user->fresh()->bank_changed_at);
         $this->assertDatabaseHas('bank_accounts', ['user_id' => $user->id, 'account_number' => '0123456789']);
@@ -39,9 +39,9 @@ class BankAccountTest extends TestCase
         [$user, $token] = $this->user();
 
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('044', '0123456789'))
-            ->assertCreated();
+            ->assertOk();
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('044', '0123456789'))
-            ->assertCreated();
+            ->assertOk();
 
         $this->assertNull($user->fresh()->bank_changed_at);
         $this->assertDatabaseCount('bank_accounts', 1);
@@ -54,9 +54,9 @@ class BankAccountTest extends TestCase
 
         // First save, then a real change in the same month
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('044', '0123456789'))
-            ->assertCreated();
+            ->assertOk();
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('058', '9876543210'))
-            ->assertCreated();
+            ->assertOk();
 
         $this->assertNotNull($user->fresh()->bank_changed_at);
 
@@ -77,13 +77,13 @@ class BankAccountTest extends TestCase
         [$user, $token] = $this->user();
 
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('044', '0123456789'))
-            ->assertCreated();
+            ->assertOk();
 
         // Pretend the change happened last month
         $user->update(['bank_changed_at' => now()->subMonth()]);
 
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('058', '9876543210'))
-            ->assertCreated();
+            ->assertOk();
 
         $this->assertDatabaseHas('bank_accounts', ['user_id' => $user->id, 'account_number' => '9876543210']);
     }
@@ -102,16 +102,16 @@ class BankAccountTest extends TestCase
 
         // First save — masked account, still unlocked
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('044', '0123456789'))
-            ->assertCreated();
+            ->assertOk();
 
         $this->withToken($token)->getJson('/api/v1/wallet/bank-account')
             ->assertOk()
-            ->assertJsonPath('data.bank_account.account_number', '****6789')
+            ->assertJsonPath('data.bank_account.account_number', '******6789')
             ->assertJsonPath('data.change_locked', false);
 
         // Real change → locked for the rest of the month
         $this->withToken($token)->postJson('/api/v1/kyc/bank-account', $this->bank('058', '9876543210'))
-            ->assertCreated();
+            ->assertOk();
 
         $this->withToken($token)->getJson('/api/v1/wallet/bank-account')
             ->assertOk()

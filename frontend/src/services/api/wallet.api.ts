@@ -49,10 +49,11 @@ export const walletApi = {
       )
       .then(extractData),
 
+  /** 200 = transfer started; 202 = outcome unknown, settled later by the API. */
   withdraw: (payload: WithdrawRequest) =>
     apiClient
       .post<ApiResponse<WithdrawResponse>>("/wallet/withdraw", payload)
-      .then(extractData),
+      .then((res) => ({ ...res.data.data, pending: res.status === 202, message: res.data.message })),
 
   getBankAccount: () =>
     apiClient

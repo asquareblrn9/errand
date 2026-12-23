@@ -114,4 +114,22 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Refresh Token Cookie (web app)
+    |--------------------------------------------------------------------------
+    |
+    | Used when a client sends `X-Auth-Transport: cookie`. HttpOnly and
+    | SameSite=Lax; scoped to the auth routes. Leave the domain null for a
+    | host-only cookie on the API host.
+    |
+    */
+
+    'refresh_cookie' => [
+        'name' => env('AUTH_REFRESH_COOKIE', 'olujise_refresh'),
+        'path' => env('AUTH_REFRESH_COOKIE_PATH', '/api/v1/auth'),
+        'domain' => env('AUTH_REFRESH_COOKIE_DOMAIN'),
+        'secure' => env('AUTH_REFRESH_COOKIE_SECURE', env('APP_ENV') === 'production'),
+    ],
+
 ];

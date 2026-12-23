@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Shield, ArrowRight, CheckCircle2, Clock, XCircle, RefreshCw, AlertTriangle } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Shield, ArrowRight } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListSkeleton } from "@/components/shared/SkeletonLoader";

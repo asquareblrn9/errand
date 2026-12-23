@@ -51,7 +51,8 @@ class AdminNotificationController extends Controller
             $sent++;
         }
 
-        \App\Models\AuditLog::log('admin.broadcast', $request->user(), null, null, null, [
+        // The broadcast has no single target model; record it against the admin
+        \App\Models\AuditLog::log('admin.broadcast', $request->user(), $request->user(), null, null, [
             'target' => $validated['target'],
             'channel' => $validated['channel'],
             'sent_to' => $sent,

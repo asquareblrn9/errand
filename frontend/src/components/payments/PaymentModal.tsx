@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { getApiErrorMessage } from "@/lib/error-handler";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
@@ -64,21 +65,17 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
     enabled: open && method === "card",
   });
 
-  // Reset state when modal opens/closes
-  useEffect(() => {
-    if (open) {
-      setStep("select");
-      setError(null);
-      setMethod("wallet");
-    }
-  }, [open]);
+  // The provider the user picked, else the API's default
+  const selectedProvider = cardProvider || providersData?.default || "";
 
-  // Set default card provider when data loads
-  useEffect(() => {
-    if (providersData && !cardProvider) {
-      setCardProvider(providersData.default);
-    }
-  }, [providersData, cardProvider]);
+  // Reset when the modal closes, so it opens fresh next time
+  const close = () => {
+    setStep("select");
+    setError(null);
+    setMethod("wallet");
+    setCardProvider("");
+    onClose();
+  };
 
   const total = bid.total_amount;
   const canAffordWallet = (wallet?.available_balance ?? 0) >= total;
@@ -98,15 +95,15 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
         setStep("success");
         setTimeout(() => {
           onSuccess();
-          onClose();
+          close();
         }, 1500);
       } else {
         setStep("failed");
         setError("Wallet payment could not be completed.");
       }
-    } catch (err: any) {
+    } catch (err) {
       setStep("failed");
-      setError(err?.response?.data?.message ?? err?.message ?? "Payment failed");
+      setError(getApiErrorMessage(err, "Payment failed"));
     }
   };
 
@@ -117,7 +114,7 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
       const result = await initiatePayment.mutateAsync({
         bid_id: bid.id,
         payment_method: "card",
-        provider: cardProvider,
+        provider: selectedProvider,
         platform: "web",
       });
       if (result.payment_url) {
@@ -129,16 +126,16 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
         setStep("failed");
         setError("No payment URL returned from provider.");
       }
-    } catch (err: any) {
+    } catch (err) {
       setStep("failed");
-      setError(err?.response?.data?.message ?? err?.message ?? "Payment failed");
+      setError(getApiErrorMessage(err, "Payment failed"));
     }
   };
 
   // ── Render ────────────────────────────────────────────────
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Complete Payment</DialogTitle>
@@ -232,7 +229,7 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
                           onClick={() => setCardProvider(p)}
                           className={cn(
                             "flex-1 py-2 rounded-lg text-sm font-medium capitalize transition-all duration-200",
-                            cardProvider === p
+                            selectedProvider === p
                               ? "bg-background text-foreground shadow-sm"
                               : "text-muted-foreground hover:text-foreground",
                           )}
@@ -245,7 +242,7 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
                 )}
                 <Button className="w-full" onClick={handlePayCard}>
                   <CreditCard className="w-4 h-4 mr-2" />
-                  Pay via {cardProvider || "Card"}
+                  Pay via {selectedProvider || "Card"}
                 </Button>
               </div>
             )}
@@ -258,7 +255,7 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
             {method === "card" ? (
               <>
                 <ExternalLink className="w-8 h-8 text-primary animate-pulse" />
-                <p className="text-sm font-medium">Redirecting to {cardProvider || "payment provider"}...</p>
+                <p className="text-sm font-medium">Redirecting to {selectedProvider || "payment provider"}...</p>
                 <p className="text-xs text-muted-foreground text-center">
                   You will complete your payment securely on their page and be returned here automatically.
                 </p>
@@ -302,7 +299,7 @@ export function PaymentModal({ open, onClose, bid, onSuccess }: PaymentModalProp
               <Button
                 variant="ghost"
                 className="flex-1"
-                onClick={onClose}
+                onClick={close}
               >
                 Pay Later
               </Button>

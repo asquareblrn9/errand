@@ -1,4 +1,3 @@
-import type { PaginationParams, Timestamps } from "./common";
 
 // ── Plan ───────────────────────────────────────────────────
 

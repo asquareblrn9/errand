@@ -3,21 +3,7 @@
 import { useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  User,
-  Mail,
-  Phone,
-  MapPin,
-  CreditCard,
-  Camera,
-  Shield,
-  Users,
-  CheckCircle2,
-  XCircle,
-  RefreshCw,
-  Loader2,
-} from "lucide-react";
+import { ArrowLeft, User, Mail, Phone, MapPin, CheckCircle2, XCircle, RefreshCw, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

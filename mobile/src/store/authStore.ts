@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { authService } from '../services/authService';
 import api from '../services/api';
+import { unregisterPushNotifications } from '../services/push';
 import type { UserData, LoginPayload, RegisterPayload } from '../types/api';
 
 const deviceType = Platform.OS === 'ios' ? 'ios' : 'android';
@@ -85,6 +86,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // While the session is still valid: stop this phone getting the
+    // signed-out user's notifications.
+    await unregisterPushNotifications();
     try { await authService.logout(); } catch { /* ignore */ }
     await SecureStore.deleteItemAsync('auth_token');
     await SecureStore.deleteItemAsync('refresh_token');

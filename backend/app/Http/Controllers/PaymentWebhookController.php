@@ -32,8 +32,13 @@ class PaymentWebhookController extends Controller
                 Log::warning('Flutterwave webhook: invalid signature', ['ip' => $request->ip()]);
                 return response()->json(['message' => 'Invalid signature'], 401);
             }
+        } elseif (app()->isProduction()) {
+            // Never accept unsigned webhooks in production
+            Log::critical('Flutterwave webhook rejected: FLUTTERWAVE_SECRET_HASH not configured');
+
+            return response()->json(['message' => 'Webhook not configured'], 503);
         } else {
-            Log::warning('Flutterwave webhook: FLUTTERWAVE_SECRET_HASH not configured — signature verification skipped');
+            Log::warning('Flutterwave webhook: FLUTTERWAVE_SECRET_HASH not configured — signature verification skipped (non-production only)');
         }
 
         $this->gatewayService->handleFlutterwaveWebhook($request->all());
@@ -59,6 +64,10 @@ class PaymentWebhookController extends Controller
                 Log::warning('Paystack webhook: invalid signature', ['ip' => $request->ip()]);
                 return response()->json(['message' => 'Invalid signature'], 401);
             }
+        } elseif (app()->isProduction()) {
+            Log::critical('Paystack webhook rejected: PAYSTACK_SECRET_KEY not configured');
+
+            return response()->json(['message' => 'Webhook not configured'], 503);
         }
 
         $this->gatewayService->handlePaystackWebhook($request->all());

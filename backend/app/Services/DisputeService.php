@@ -135,6 +135,10 @@ class DisputeService
      */
     public function requestEvidence(Dispute $dispute, User $admin, string $note): Dispute
     {
+        if (! $admin->role?->isStaff()) {
+            throw new \Illuminate\Auth\Access\AuthorizationException('Only administrators can request evidence.');
+        }
+
         if ($dispute->status !== DisputeStatus::AdminDecision->value) {
             throw new \InvalidArgumentException('Can only request evidence at admin_decision stage.');
         }
@@ -174,7 +178,7 @@ class DisputeService
         }
 
         if (! $admin->role?->isStaff()) {
-            throw new \InvalidArgumentException('Only administrators can resolve disputes.');
+            throw new \Illuminate\Auth\Access\AuthorizationException('Only administrators can resolve disputes.');
         }
 
         $dispute = DB::transaction(function () use ($dispute, $admin, $outcome, $note, $erranderSplitPercent): Dispute {
@@ -217,45 +221,26 @@ class DisputeService
             ->first();
         if (! $payment) return;
 
-        $ratio = $outcome === DisputeStatus::FullRefund ? 0.0 : $erranderSplitPercent / 100;
-        $erranderAmount = round($payment->amount * $ratio, 2);
-        $refundAmount = $payment->amount - $erranderAmount;
+        // Full refund: everything back. Partial: the errander earns their
+        // split % of the normal payout, the platform keeps the same % of its
+        // fees, and the requester gets the rest back (see FeeService).
+        $split = app(FeeService::class)->partialSettlement(
+            $payment,
+            $outcome === DisputeStatus::FullRefund ? 0 : $erranderSplitPercent,
+        );
+        $erranderAmount = $split['payout'];
+        $refundAmount = $split['refund'];
 
-        $walletService = app(WalletService::class);
-
-        // Refund to requester — unlock returns the funds to their available
-        // balance (no extra balance credit: that would double-count).
-        $requester = $dispute->raiser;
-        if ($requester && $refundAmount > 0) {
-            $wallet = $walletService->getOrCreateWallet($requester);
-            $walletService->unlock($wallet, $refundAmount, 'REFUND-DP-' . $dispute->id);
-        }
-
-        // Payout remainder to errander — settle that share of the escrow out
-        // of the requester's wallet instead of minting it from nothing.
-        $errander = $dispute->errander;
-        if ($errander && $erranderAmount > 0) {
-            if ($requester) {
-                $walletService->consumeEscrow(
-                    $walletService->getOrCreateWallet($requester),
-                    $erranderAmount,
-                    'SETTLE-DP-' . $dispute->id,
-                );
-            }
-
-            $wallet = $walletService->getOrCreateWallet($errander);
-            $walletService->creditPayout($wallet, $erranderAmount, 'PAYOUT-DP-' . $dispute->id);
-        }
-
-        $payment->update(['status' => 'refunded']);
-
-        \App\Models\EscrowTransaction::where('bid_id', $dispute->bid_id)
-            ->where('status', 'held')
-            ->update([
-                'status' => 'released',
-                'released_at' => now(),
-                'release_trigger' => $outcome->value,
-            ]);
+        // EscrowService picks the right money movement for wallet vs card
+        // payments and settles this bid's escrow exactly once.
+        app(EscrowService::class)->settle(
+            bidId: $dispute->bid_id,
+            refundAmount: $refundAmount,
+            erranderPayout: $erranderAmount,
+            trigger: $outcome->value,
+            refSuffix: 'DP-' . $dispute->id,
+            paymentStatus: 'refunded',
+        );
     }
 
     private function processFullPayout(Dispute $dispute): void
@@ -265,38 +250,18 @@ class DisputeService
             ->first();
         if (! $payment) return;
 
-        // Platform fee on errander earnings
-        $feePct = (float) \App\Models\PlatformSetting::get('platform_fee_pct', 10);
-        $amount = (float) $payment->amount;
-        $platformFee = round($amount * ($feePct / 100), 2);
-        $erranderPayout = $amount - $platformFee;
+        // Goods reimbursed in full; commission on the service fee only
+        $settlement = app(FeeService::class)->erranderSettlement($payment);
+        $erranderPayout = $settlement['payout'];
 
-        $walletService = app(WalletService::class);
-
-        // Settle the escrow out of the requester's wallet first — for card
-        // payments there is no wallet lock, so this no-ops.
-        $requester = $dispute->raiser;
-        if ($requester) {
-            $walletService->consumeEscrow(
-                $walletService->getOrCreateWallet($requester),
-                $amount,
-                'SETTLE-DP-' . $dispute->id,
-            );
-        }
-
-        $errander = $dispute->errander;
-        if ($errander && $erranderPayout > 0) {
-            $wallet = $walletService->getOrCreateWallet($errander);
-            $walletService->creditPayout($wallet, $erranderPayout, 'PAYOUT-DP-' . $dispute->id);
-        }
-
-        \App\Models\EscrowTransaction::where('bid_id', $dispute->bid_id)
-            ->where('status', 'held')
-            ->update([
-                'status' => 'released',
-                'released_at' => now(),
-                'release_trigger' => 'funds_released',
-            ]);
+        app(EscrowService::class)->settle(
+            bidId: $dispute->bid_id,
+            refundAmount: 0,
+            erranderPayout: $erranderPayout,
+            trigger: 'funds_released',
+            refSuffix: 'DP-' . $dispute->id,
+            context: $settlement,
+        );
     }
 
     /** Full traceability: audit log + notifications + emails for every decision. */

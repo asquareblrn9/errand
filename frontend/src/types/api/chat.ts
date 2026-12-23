@@ -1,4 +1,4 @@
-import type { CursorParams, PaginationParams, Timestamps } from "./common";
+import type { CursorParams } from "./common";
 
 // ── Conversation ───────────────────────────────────────────
 
@@ -45,4 +45,4 @@ export interface SendMessageRequest {
   content?: string;
 }
 
-export interface MessagesQueryParams extends CursorParams {}
+export type MessagesQueryParams = CursorParams;

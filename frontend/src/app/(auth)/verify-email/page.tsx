@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Mail, ArrowLeft } from "lucide-react";
@@ -53,18 +53,18 @@ function VerifyEmailContent() {
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  const handleVerify = useCallback(async () => {
-    if (code.length !== 6) return;
+  const handleVerify = async (value: string = code) => {
+    if (value.length !== 6 || verifyMutation.isPending) return;
     setError("");
     try {
-      await verifyMutation.mutateAsync({ code, email });
+      await verifyMutation.mutateAsync({ code: value, email });
       // Refresh user to get updated email_verified status
       await fetchUser();
       router.push("/dashboard");
     } catch {
       setError("Invalid or expired verification code. Please try again.");
     }
-  }, [code, verifyMutation, fetchUser, router, email]);
+  };
 
   const handleResend = async () => {
     if (resendCooldown > 0) return;
@@ -78,13 +78,6 @@ function VerifyEmailContent() {
       setError("Failed to resend verification code. Please try again.");
     }
   };
-
-  // Auto-verify when 6 digits are entered
-  useEffect(() => {
-    if (code.length === 6 && !verifyMutation.isPending) {
-      handleVerify();
-    }
-  }, [code, handleVerify, verifyMutation.isPending]);
 
   const isSubmitting = verifyMutation.isPending;
 
@@ -119,6 +112,8 @@ function VerifyEmailContent() {
             onChange={(val) => {
               setCode(val);
               setError("");
+              // Auto-verify when the 6th digit is entered
+              if (val.length === 6) void handleVerify(val);
             }}
             disabled={isSubmitting}
             error={error ? "" : undefined}

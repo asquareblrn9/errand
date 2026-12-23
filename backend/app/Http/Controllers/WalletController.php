@@ -42,9 +42,20 @@ class WalletController extends Controller
         // Pending earnings from escrow (errander only)
         $pendingEarnings = 0;
         if ($user->role->value === 'errander') {
-            $pendingEarnings = \App\Models\EscrowTransaction::where('errander_id', $user->id)
+            // What the errander will actually receive: goods + service fee
+            // minus commission — not the held amount, which also contains
+            // the requester's fee.
+            $heldBidIds = \App\Models\EscrowTransaction::where('errander_id', $user->id)
                 ->where('status', 'held')
-                ->sum('amount') ?? 0;
+                ->pluck('bid_id')
+                ->unique();
+
+            $fees = app(\App\Services\FeeService::class);
+            $pendingEarnings = \App\Models\Payment::with('bid')
+                ->whereIn('bid_id', $heldBidIds)
+                ->where('status', 'successful')
+                ->get()
+                ->sum(fn (\App\Models\Payment $p) => $fees->erranderSettlement($p)['payout']);
         }
 
         return response()->json([
@@ -396,7 +407,7 @@ class WalletController extends Controller
         }
 
         $validated = $request->validate([
-            'amount' => ['required', 'numeric', 'min:1000', 'max:1000000'],
+            'amount' => ['required', 'numeric', 'min:'.app(\App\Services\FeeService::class)->withdrawalRules()['min'], 'max:1000000'],
             'provider' => ['nullable', 'string', 'in:paystack,flutterwave'],
             'narration' => ['nullable', 'string', 'max:255'],
         ]);
@@ -410,21 +421,36 @@ class WalletController extends Controller
         $provider = $validated['provider'] ?? 'paystack';
 
         try {
-            // Debit the wallet
+            // Debit the wallet (balance checked under a row lock)
             $result = $this->walletService->withdraw(
                 $wallet,
                 (float) $validated['amount'],
                 $validated,
             );
+        } catch (\InvalidArgumentException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        }
 
-            // Initiate transfer via payment gateway
-            $transferRef = 'TRF-' . Str::upper(Str::random(12));
+        /** @var \App\Models\Withdrawal $withdrawal */
+        $withdrawal = $result['withdrawal'];
 
+        // Record the transfer reference BEFORE calling the provider, so an
+        // ambiguous failure (timeout) can still be reconciled by reference.
+        $transferRef = 'TRF-' . Str::upper(Str::random(12));
+        $withdrawal->update([
+            'provider' => $provider,
+            'provider_ref' => $transferRef,
+        ]);
+
+        try {
             if ($provider === 'flutterwave') {
-                $this->flutterwaveService->initiateTransfer(
+                $transfer = $this->flutterwaveService->initiateTransfer(
                     accountBank: $validated['bank_code'],
                     accountNumber: $validated['account_number'],
-                    amount: (float) $result['withdrawal']->net_amount,
+                    amount: (float) $withdrawal->net_amount,
                     narration: $validated['narration'] ?? 'Olujise earnings withdrawal',
                     reference: $transferRef,
                 );
@@ -436,39 +462,74 @@ class WalletController extends Controller
                     bankCode: $validated['bank_code'],
                 );
 
-                $this->paystackService->initiateTransfer(
+                $transfer = $this->paystackService->initiateTransfer(
                     recipientCode: $recipientCode,
-                    amount: (float) $result['withdrawal']->net_amount,
+                    amount: (float) $withdrawal->net_amount,
                     reason: $validated['narration'] ?? 'Olujise earnings withdrawal',
                     reference: $transferRef,
                 );
             }
 
-            // Update withdrawal with gateway reference
-            $result['withdrawal']->update([
-                'gateway_reference' => $transferRef,
-                'gateway' => $provider,
+            // Needed to look the transfer up later (Flutterwave verifies by id).
+            // The final status arrives by webhook — see WithdrawalService.
+            $withdrawal->update([
+                'provider_transfer_id' => (string) ($transfer['id'] ?? $transfer['transfer_code'] ?? ''),
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            // The provider answered and refused the transfer (or the
+            // recipient): no money left — put it back in the wallet.
+            $this->walletService->reverseWithdrawal($withdrawal, $e->getMessage());
+
+            Log::warning('Withdrawal transfer rejected by provider — wallet refunded', [
+                'withdrawal_id' => $withdrawal->id,
+                'provider' => $provider,
+                'reference' => $transferRef,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Your bank transfer could not be started: ' . $e->getMessage() . ' Your wallet has not been charged.',
+                'code' => 'transfer_failed',
+            ], 422);
+        } catch (\Throwable $e) {
+            // Timeout / connection error: the provider MAY have accepted the
+            // transfer. Refunding now could pay the user twice, so keep the
+            // withdrawal pending for reconciliation by its reference.
+            Log::error('Withdrawal transfer outcome unknown — needs reconciliation', [
+                'withdrawal_id' => $withdrawal->id,
+                'provider' => $provider,
+                'reference' => $transferRef,
+                'error' => $e->getMessage(),
             ]);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Withdrawal initiated. Funds will arrive within 24 hours.',
+                'message' => 'Withdrawal is being processed. If it does not arrive within 24 hours, contact support with the reference.',
                 'data' => [
-                    'withdrawal_id' => $result['withdrawal']->id,
-                    'amount' => $result['withdrawal']->amount,
-                    'fee' => $result['withdrawal']->fee,
-                    'net_amount' => $result['withdrawal']->net_amount,
+                    'withdrawal_id' => $withdrawal->id,
+                    'amount' => $withdrawal->amount,
+                    'fee' => $withdrawal->fee,
+                    'net_amount' => $withdrawal->net_amount,
                     'reference' => $transferRef,
                     'provider' => $provider,
+                    'status' => 'pending',
                 ],
-            ], 201);
-
-        } catch (\InvalidArgumentException $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
+            ], 202);
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Withdrawal initiated. Funds will arrive within 24 hours.',
+            'data' => [
+                'withdrawal_id' => $withdrawal->id,
+                'amount' => $withdrawal->amount,
+                'fee' => $withdrawal->fee,
+                'net_amount' => $withdrawal->net_amount,
+                'reference' => $transferRef,
+                'provider' => $provider,
+            ],
+        ], 201);
     }
 
     // ── Payout Bank Account ──────────────────────────────────

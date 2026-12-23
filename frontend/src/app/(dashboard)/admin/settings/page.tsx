@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Save, Loader2, Check, DollarSign, Truck, Building2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatsSkeleton } from "@/components/shared/SkeletonLoader";
 import api from "@/lib/api";
 import { toast } from "@/store/toastStore";
+import { getApiErrorMessage } from "@/lib/error-handler";
 import type { ApiResponse } from "@/types/api";
 
 interface SettingItem {
@@ -41,17 +42,16 @@ export default function AdminSettingsPage() {
     },
   });
 
-  const [formValues, setFormValues] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (settings && Object.keys(formValues).length === 0) {
-      const values: Record<string, string> = {};
-      Object.values(settings).flat().forEach((s) => {
-        values[s.key] = String(s.value ?? "");
-      });
-      setFormValues(values);
-    }
-  }, [settings, formValues]);
+  // Saved values from the API, overlaid with what the admin has typed
+  const serverValues = useMemo(() => {
+    const values: Record<string, string> = {};
+    Object.values(settings ?? {}).flat().forEach((s) => {
+      values[s.key] = String(s.value ?? "");
+    });
+    return values;
+  }, [settings]);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const formValues = useMemo(() => ({ ...serverValues, ...edits }), [serverValues, edits]);
 
   const saveMutation = useMutation({
     mutationFn: async (values: Record<string, string>) => {
@@ -60,17 +60,19 @@ export default function AdminSettingsPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "settings"] });
+      qc.invalidateQueries({ queryKey: ["settings", "public"] });
+      setEdits({});
       toast.success("Settings saved", "All changes applied successfully.");
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     },
-    onError: (err: any) => {
-      toast.error("Error", err?.response?.data?.message || "Could not save settings.");
+    onError: (err) => {
+      toast.error("Error", getApiErrorMessage(err, "Could not save settings."));
     },
   });
 
   const handleChange = (key: string, value: string) => {
-    setFormValues((prev) => ({ ...prev, [key]: value }));
+    setEdits((prev) => ({ ...prev, [key]: value }));
   };
 
   if (isLoading) return <StatsSkeleton cards={3} />;

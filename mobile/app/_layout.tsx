@@ -10,6 +10,7 @@ import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } f
 import { JetBrainsMono_400Regular, JetBrainsMono_600SemiBold } from "@expo-google-fonts/jetbrains-mono";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "../src/store/authStore";
+import { registerForPushNotifications, startPushListeners } from "../src/services/push";
 
 const queryClient = new QueryClient();
 const SPLASH_TIMEOUT = 5000; // 5s max splash
@@ -43,6 +44,14 @@ export default function RootLayout() {
     }, SPLASH_TIMEOUT);
     return () => clearTimeout(timer);
   }, []);
+
+  // Push: register this device once signed in (every launch, which keeps
+  // the token fresh), and handle token rotation + notification taps.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    registerForPushNotifications();
+    return startPushListeners();
+  }, [isAuthenticated]);
 
   // Deep link routing — after payment the provider redirects to the backend
   // completion page, which deep-links back into the app:

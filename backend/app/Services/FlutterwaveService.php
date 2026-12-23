@@ -213,4 +213,37 @@ class FlutterwaveService
             'reference' => $data['reference'],
         ];
     }
+
+    /**
+     * Look up a transfer by its Flutterwave id (authoritative status for
+     * webhook handling and reconciliation).
+     *
+     * GET /transfers/{id}
+     *
+     * @return array{status: string, amount: float, reference: string, reason: string|null}
+     *               status: lower-cased Flutterwave status (successful, failed, pending, new)
+     *
+     * @throws \RuntimeException when Flutterwave can't be reached or doesn't know the transfer
+     */
+    public function verifyTransfer(string $transferId): array
+    {
+        $response = Http::withToken($this->secretKey)
+            ->timeout(20)
+            ->get("{$this->baseUrl}/transfers/" . rawurlencode($transferId));
+
+        if (! $response->successful()) {
+            throw new \RuntimeException(
+                "Flutterwave transfer verification failed ({$response->status()}): " . $response->json('message', 'unknown error')
+            );
+        }
+
+        $data = $response->json('data') ?? [];
+
+        return [
+            'status' => strtolower((string) ($data['status'] ?? '')),
+            'amount' => round((float) ($data['amount'] ?? 0), 2),
+            'reference' => (string) ($data['reference'] ?? ''),
+            'reason' => isset($data['complete_message']) ? (string) $data['complete_message'] : null,
+        ];
+    }
 }

@@ -32,7 +32,9 @@ class AuthenticationTest extends TestCase
     public function user_can_register_as_requester(): void
     {
         $response = $this->postJson('/api/v1/auth/register', [
-            'name' => 'Adeola Abolarin',
+            'first_name' => 'Adeola',
+            'last_name' => 'Abolarin',
+            'date_of_birth' => '1995-04-12',
             'email' => 'adeola@example.com',
             'phone' => '+2348012345678',
             'password' => 'Password1!',
@@ -65,7 +67,9 @@ class AuthenticationTest extends TestCase
     public function user_can_register_as_errander(): void
     {
         $response = $this->postJson('/api/v1/auth/register', [
-            'name' => 'John Errander',
+            'first_name' => 'John',
+            'last_name' => 'Errander',
+            'date_of_birth' => '1995-04-12',
             'email' => 'john@example.com',
             'phone' => '+2348012345679',
             'password' => 'Password1!',
@@ -99,7 +103,7 @@ class AuthenticationTest extends TestCase
         $response = $this->postJson('/api/v1/auth/register', []);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['name', 'email', 'phone', 'password', 'role']);
+            ->assertJsonValidationErrors(['first_name', 'last_name', 'date_of_birth', 'email', 'phone', 'password', 'role']);
     }
 
     #[Test]

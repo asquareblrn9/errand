@@ -85,8 +85,9 @@ class AdminUserController extends Controller
         }
 
         $user->update(['status' => 'suspended']);
+        $this->endAllSessions($user);
 
-        AuditLog::log('admin.user_suspended', $user, $request->user(), null, null, [
+        AuditLog::log('admin.user_suspended', $request->user(), $user, null, null, [
             'admin_id' => $request->user()->id,
             'ip' => $request->ip(),
         ]);
@@ -104,7 +105,7 @@ class AdminUserController extends Controller
         $user = User::findOrFail($id);
         $user->update(['status' => 'active']);
 
-        AuditLog::log('admin.user_activated', $user, $request->user(), null, null, [
+        AuditLog::log('admin.user_activated', $request->user(), $user, null, null, [
             'admin_id' => $request->user()->id,
             'ip' => $request->ip(),
         ]);
@@ -127,9 +128,9 @@ class AdminUserController extends Controller
             'banned_at' => now(),
             'ban_reason' => $reason,
         ]);
-        $user->tokens()->delete();
+        $this->endAllSessions($user);
 
-        AuditLog::log('admin.user_banned', $user, $request->user(), null, null, [
+        AuditLog::log('admin.user_banned', $request->user(), $user, null, null, [
             'admin_id' => $request->user()->id,
             'reason' => $user->ban_reason,
             'ip' => $request->ip(),
@@ -152,5 +153,14 @@ class AdminUserController extends Controller
         AuditLog::log('admin.password_reset', $user, $request->user());
 
         return response()->json(['success' => true, 'message' => 'Password reset successfully.']);
+    }
+
+    /** Sign the user out everywhere: access tokens and refresh tokens. */
+    private function endAllSessions(User $user): void
+    {
+        $user->tokens()->delete();
+        \App\Models\RefreshToken::where('user_id', $user->id)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
     }
 }

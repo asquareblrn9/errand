@@ -20,7 +20,7 @@ class ResetPasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'string', 'email', 'max:255', 'exists:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255'], // no exists: — would reveal registered emails
             'code' => ['required', 'string', 'size:6'],
             'password' => [
                 'required',

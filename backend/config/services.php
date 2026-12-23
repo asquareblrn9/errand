@@ -47,9 +47,11 @@ return [
         'public_key' => env('PAYSTACK_PUBLIC_KEY', ''),
     ],
 
+    // Firebase Cloud Messaging HTTP v1 (see App\Services\FcmService).
+    // FCM_CREDENTIALS: path to the service-account JSON, or the JSON itself.
     'fcm' => [
-        'server_key' => env('FCM_SERVER_KEY', ''),
-        'sender_id' => env('FCM_SENDER_ID', ''),
+        'credentials' => env('FCM_CREDENTIALS'),
+        'project_id' => env('FCM_PROJECT_ID'),
     ],
 
     'sms' => [

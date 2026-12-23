@@ -19,19 +19,11 @@ import {
   ChevronDown,
   Search,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { OtpInput } from "@/components/shared/OtpInput";
-import {
-  useKycStatus,
-  useSubmitKycIdentity,
-  useSubmitKycSelfie,
-  useSaveBankAccount,
-  useSaveEmergencyContact,
-} from "@/hooks/queries/kyc/use-kyc";
+import { useSubmitKycIdentity, useSubmitKycSelfie, useSaveBankAccount, useSaveEmergencyContact } from "@/hooks/queries/kyc/use-kyc";
 import { walletApi } from "@/services/api/wallet.api";
 import { useWalletBankAccount } from "@/hooks/queries/wallet/use-wallet";
 import { useQueryClient } from "@tanstack/react-query";
@@ -82,7 +74,6 @@ const RELATIONSHIPS: { value: Relationship; label: string }[] = [
 
 export default function KycWizardPage() {
   const router = useRouter();
-  const { data: kyc } = useKycStatus();
   const [step, setStep] = useState(1);
   const [saving, setSaving] = useState(false);
 

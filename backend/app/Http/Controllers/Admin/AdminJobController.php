@@ -9,7 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Bid;
 use App\Models\Request as ErrandRequest;
 use App\Services\ErrandStateMachine;
-use App\Services\WalletService;
+use App\Services\EscrowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request as HttpRequest;
 
@@ -32,16 +32,9 @@ class AdminJobController extends Controller
             ->first();
 
         if ($payment) {
-            $walletService = app(WalletService::class);
-            $requesterWallet = $walletService->getOrCreateWallet($errand->requester);
-            // Unlock alone restores the funds to available balance — no extra
-            // balance credit needed (that would double-count the refund).
-            $walletService->unlock($requesterWallet, (float) $payment->amount, 'ADMIN-REFUND-' . $errand->id);
-            $payment->update(['status' => 'refunded']);
-
-            \App\Models\EscrowTransaction::where('bid_id', $errand->accepted_bid_id)
-                ->where('status', 'held')
-                ->update(['status' => 'released', 'released_at' => now(), 'release_trigger' => 'admin_cancel']);
+            // Full refund — unlocks wallet payments, credits the wallet for
+            // card payments; a no-op if this escrow was already settled.
+            app(EscrowService::class)->refundInFull($errand->accepted_bid_id, 'admin_cancel', 'ADMIN-' . $errand->id);
         }
 
         // Transition to cancelled (bypassing guards since this is admin)

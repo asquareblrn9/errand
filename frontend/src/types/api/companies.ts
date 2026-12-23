@@ -1,5 +1,3 @@
-import type { Timestamps } from "./common";
-
 // ── Company ────────────────────────────────────────────────
 
 export type CompanyRole = "admin" | "member" | "finance" | "viewer";
@@ -12,7 +10,7 @@ export interface Company {
   rc_number?: string | null;
   email?: string | null;
   phone?: string | null;
-  owner: CompanyMember | null;
+  owner: { id: string; name: string } | null;
   members_count: number;
   status: string;
   created_at: string;

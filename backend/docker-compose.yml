@@ -1,0 +1,66 @@
+# Production-like stack for a single host (or to try the image locally).
+#   cp .env.production.example .env.production   # fill it in
+#   export COMPOSE_ENV_FILES=.env.production       # so ${DB_*} below resolve
+#   docker compose run --rm migrate
+#   docker compose up -d web worker scheduler
+# NOTE: not run locally (no Docker on the dev machine) — verify before relying on it.
+
+x-app: &app
+  build: .
+  image: olujise-api:latest
+  env_file: .env.production
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  volumes:
+    - ./secrets:/run/secrets:ro   # fcm-service-account.json lives here
+
+services:
+  web:
+    <<: *app
+    command: web
+    ports: ["8080:8080"]
+
+  worker:
+    <<: *app
+    command: worker
+    healthcheck: { disable: true }
+
+  scheduler:
+    <<: *app
+    command: scheduler
+    healthcheck: { disable: true }
+
+  migrate:
+    <<: *app
+    command: migrate
+    restart: "no"
+    profiles: ["release"]
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-olujise}
+      POSTGRES_USER: ${DB_USERNAME:-olujise}
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?set DB_PASSWORD}"
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+  redisdata:

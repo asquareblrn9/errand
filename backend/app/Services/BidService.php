@@ -36,21 +36,16 @@ class BidService
             throw new \App\Exceptions\BidAlreadyExistsException('You have already submitted a bid on this request.');
         }
 
-        $goodsAmount = (float) $data['goods_amount'];
-        $serviceFee = (float) $data['service_fee'];
-        $platformFee = round(
-            ($goodsAmount + $serviceFee) * (config('errandboy.platform_fee_percentage', 5) / 100),
-            2
-        );
-        $totalAmount = $goodsAmount + $serviceFee + $platformFee;
+        // Requester-side fee (admin setting platform_commission_pct)
+        $quote = app(FeeService::class)->quoteBid((float) $data['goods_amount'], (float) $data['service_fee']);
 
         $bid = Bid::create([
             'request_id' => $request->id,
             'errander_id' => $errander->id,
-            'goods_amount' => $goodsAmount,
-            'service_fee' => $serviceFee,
-            'platform_fee' => $platformFee,
-            'total_amount' => $totalAmount,
+            'goods_amount' => $quote['goods_amount'],
+            'service_fee' => $quote['service_fee'],
+            'platform_fee' => $quote['platform_fee'],
+            'total_amount' => $quote['total_amount'],
             'note' => $data['note'] ?? null,
             'delivery_at' => $data['delivery_at'] ?? null,
             'status' => BidStatus::Pending,

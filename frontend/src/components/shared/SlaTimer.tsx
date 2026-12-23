@@ -47,7 +47,8 @@ export function SlaTimer({
   lateFeePerHour,
   className,
 }: SlaTimerProps) {
-  const [now, setNow] = useState(Date.now());
+  // Lazy initialiser: read the clock once on mount, not on every render
+  const [now, setNow] = useState(() => Date.now());
 
   // Tick every second
   useEffect(() => {

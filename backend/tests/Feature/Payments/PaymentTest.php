@@ -14,6 +14,7 @@ use App\Models\User;
 use Database\Seeders\CategorySeeder;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -120,6 +121,8 @@ class PaymentTest extends TestCase
     #[Test]
     public function flutterwave_webhook_confirms_payment(): void
     {
+        $this->fakeFlutterwaveCheckout();
+
         $requester = $this->createRequester();
         $errander = $this->createErrander();
         $request = $this->createOpenRequest($requester);
@@ -156,6 +159,8 @@ class PaymentTest extends TestCase
     #[Test]
     public function webhook_is_idempotent(): void
     {
+        $this->fakeFlutterwaveCheckout();
+
         $requester = $this->createRequester();
         $errander = $this->createErrander();
         $request = $this->createOpenRequest($requester);
@@ -236,6 +241,21 @@ class PaymentTest extends TestCase
             'user_id' => $requester->id,
             'category_id' => Category::first()->id,
             'status' => RequestStatus::Open,
+        ]);
+    }
+
+    /**
+     * Flutterwave checkout + verification. The webhook handler re-verifies
+     * every 'successful' webhook with the provider, so both are needed.
+     */
+    private function fakeFlutterwaveCheckout(): void
+    {
+        Http::fake([
+            '*/payments' => Http::response(['status' => 'success', 'data' => ['link' => 'https://checkout.flutterwave.test/pay']]),
+            '*/transactions/verify_by_reference*' => Http::response([
+                'status' => 'success',
+                'data' => ['id' => 123456, 'status' => 'successful', 'amount' => 5250, 'currency' => 'NGN'],
+            ]),
         ]);
     }
 }

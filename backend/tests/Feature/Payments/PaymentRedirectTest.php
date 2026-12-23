@@ -50,7 +50,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/'.$funding->provider_ref.'?status=successful');
 
         $response->assertOk()
-            ->assertSee('olujise://wallet?payment_ref=FUND-TEST123&status=successful&provider=paystack', false)
+            ->assertSee('olujise://wallet?payment_ref=FUND-TEST123&status=successful&provider=paystack')
             ->assertSee('Payment Successful', false);
     }
 
@@ -70,7 +70,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/'.$funding->provider_ref);
 
         $response->assertOk()
-            ->assertSee('olujise://wallet?payment_ref=FUND-FLW123&status=pending&provider=flutterwave', false);
+            ->assertSee('olujise://wallet?payment_ref=FUND-FLW123&status=pending&provider=flutterwave');
     }
 
     #[Test]
@@ -101,6 +101,7 @@ class PaymentRedirectTest extends TestCase
             'provider' => 'paystack',
             'provider_ref' => 'EB-TEST123',
             'amount' => 5250,
+            'breakdown' => [],
             'currency' => 'NGN',
             'status' => 'pending',
             'payment_method' => 'card',
@@ -109,7 +110,7 @@ class PaymentRedirectTest extends TestCase
         $response = $this->get('/api/v1/payments/complete/'.$payment->provider_ref.'?status=failed');
 
         $response->assertOk()
-            ->assertSee("olujise://requests/{$request->id}?payment_ref=EB-TEST123&status=failed", false)
+            ->assertSee("olujise://requests/{$request->id}?payment_ref=EB-TEST123&status=failed")
             ->assertSee('Payment Failed', false);
     }
 

@@ -58,6 +58,24 @@ class PaystackProvider implements PaymentProviderInterface
         $data = $payload['data'] ?? [];
         $providerRef = $data['reference'] ?? '';
 
+        // Withdrawal payouts: transfer.success / transfer.failed / transfer.reversed.
+        // The status is re-read from Paystack, never taken from this body.
+        if (str_starts_with((string) $event, 'transfer.')) {
+            if ($providerRef === '') {
+                Log::warning('Paystack transfer webhook: missing reference', ['event' => $event]);
+
+                return;
+            }
+
+            app(\App\Services\WithdrawalService::class)->syncByReference(
+                'paystack',
+                (string) $providerRef,
+                isset($data['transfer_code']) ? (string) $data['transfer_code'] : null,
+            );
+
+            return;
+        }
+
         Log::info('Paystack webhook received', [
             'event' => $event,
             'reference' => $providerRef,

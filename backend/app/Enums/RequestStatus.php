@@ -56,7 +56,8 @@ enum RequestStatus: string
             self::Delivered      => [self::Confirmed],
             self::Confirmed      => [self::EscrowHold],
             self::EscrowHold     => [self::DisputeWindow, self::FundsReleased],
-            self::DisputeWindow  => [self::FundsReleased, self::Completed],
+            // Refunded: an admin can decide a dispute for the requester
+            self::DisputeWindow  => [self::FundsReleased, self::Completed, self::Refunded],
             self::FundsReleased  => [self::Completed],
             self::Disputed       => [self::Completed, self::Refunded],
             self::Completed,

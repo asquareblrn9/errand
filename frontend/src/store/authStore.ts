@@ -2,8 +2,10 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import axios from "axios";
 import type { UserData } from "@/types/user";
 import api from "@/lib/api";
+import { clearSession, hasSessionHint, onSessionCleared, setSession } from "@/lib/session";
 import type {
   ApiResponse,
   LoginPayload,
@@ -12,50 +14,37 @@ import type {
   RegisterResponse,
 } from "@/types/api";
 
-/** Set a cookie that the proxy can read for route protection. */
-function setAuthCookie(token: string) {
-  if (typeof document === "undefined") return;
-  try {
-    // Safari ITP may block client-side cookies; don't fail if it does
-    document.cookie = `auth_token=${token}; path=/; max-age=2592000; SameSite=Lax`;
-  } catch {
-    // Silently fail — cookie is a convenience, not a requirement
-  }
-}
+const STORE_KEY = "olujise-auth";
+const OLD_STORE_KEY = "errand-boy-auth";
 
-function clearAuthCookie() {
-  if (typeof document === "undefined") return;
+// One-time move from the pre-rename key. Tokens are no longer kept in this
+// store (they live in lib/session), so only the profile is carried over.
+if (typeof window !== "undefined") {
   try {
-    document.cookie = "auth_token=; path=/; max-age=0";
+    const old = window.localStorage.getItem(OLD_STORE_KEY);
+    if (old && !window.localStorage.getItem(STORE_KEY)) {
+      const parsed = JSON.parse(old) as { state?: Record<string, unknown>; version?: number };
+      const state = parsed.state ?? {};
+      window.localStorage.setItem(
+        STORE_KEY,
+        JSON.stringify({
+          state: { user: state.user ?? null, isAuthenticated: state.isAuthenticated ?? false },
+          version: parsed.version ?? 0,
+        }),
+      );
+    }
+    if (old) window.localStorage.removeItem(OLD_STORE_KEY);
   } catch {
-    // Silently fail
-  }
-}
-
-/** Safely store a value in localStorage (Safari private browsing may throw). */
-function safeSetItem(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // localStorage may be unavailable (Safari private browsing)
-  }
-}
-
-/** Safely remove a value from localStorage. */
-function safeRemoveItem(key: string) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // localStorage may be unavailable
+    /* storage unavailable or corrupt: start clean */
   }
 }
 
 interface AuthState {
   user: UserData | null;
-  token: string | null;
-  refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /** Last /me failure that wasn't "signed out" (e.g. offline). */
+  loadError: string | null;
 
   login: (payload: LoginPayload) => Promise<{ requires_2fa: boolean; temp_token: string } | undefined>;
   completeLogin2FA: (tempToken: string, code: string) => Promise<void>;
@@ -67,46 +56,33 @@ interface AuthState {
   clearAuth: () => void;
 }
 
+function startSession(data: LoginResponse | RegisterResponse, what: string) {
+  if (!data.user || !data.token) {
+    throw new Error(`Invalid ${what} response`);
+  }
+  setSession(data.token, data.refresh_token ?? null);
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set, get) => ({
+    (set) => ({
       user: null,
-      token: null,
-      refreshToken: null,
       isAuthenticated: false,
       isLoading: false,
+      loadError: null,
 
       login: async (payload: LoginPayload) => {
         set({ isLoading: true });
         try {
-          const { data } = await api.post<ApiResponse<LoginResponse>>(
-            "/auth/login",
-            payload,
-          );
+          const { data } = await api.post<ApiResponse<LoginResponse>>("/auth/login", payload);
 
-          // If 2FA is required, return the temp token to the caller
           if (data.data.requires_2fa && data.data.temp_token) {
             set({ isLoading: false });
             return { requires_2fa: true, temp_token: data.data.temp_token };
           }
 
-          const { user, token, refresh_token } = data.data;
-
-          if (!user || !token || !refresh_token) {
-            throw new Error("Invalid login response");
-          }
-
-          safeSetItem("auth_token", token);
-          safeSetItem("refresh_token", refresh_token);
-          setAuthCookie(token);
-
-          set({
-            user,
-            token,
-            refreshToken: refresh_token,
-            isAuthenticated: true,
-            isLoading: false,
-          });
+          startSession(data.data, "login");
+          set({ user: data.data.user!, isAuthenticated: true, isLoading: false, loadError: null });
         } catch (error) {
           set({ isLoading: false });
           throw error;
@@ -116,28 +92,12 @@ export const useAuthStore = create<AuthState>()(
       completeLogin2FA: async (tempToken: string, code: string) => {
         set({ isLoading: true });
         try {
-          const { data } = await api.post<ApiResponse<LoginResponse>>(
-            "/auth/login-2fa",
-            { temp_token: tempToken, code },
-          );
-
-          const { user, token, refresh_token } = data.data;
-
-          if (!user || !token || !refresh_token) {
-            throw new Error("Invalid 2FA response");
-          }
-
-          safeSetItem("auth_token", token);
-          safeSetItem("refresh_token", refresh_token);
-          setAuthCookie(token);
-
-          set({
-            user,
-            token,
-            refreshToken: refresh_token,
-            isAuthenticated: true,
-            isLoading: false,
+          const { data } = await api.post<ApiResponse<LoginResponse>>("/auth/login-2fa", {
+            temp_token: tempToken,
+            code,
           });
+          startSession(data.data, "2FA");
+          set({ user: data.data.user!, isAuthenticated: true, isLoading: false, loadError: null });
         } catch (error) {
           set({ isLoading: false });
           throw error;
@@ -147,27 +107,16 @@ export const useAuthStore = create<AuthState>()(
       register: async (payload: RegisterPayload) => {
         set({ isLoading: true });
         try {
-          const { data } = await api.post<ApiResponse<RegisterResponse>>(
-            "/auth/register",
-            payload,
-          );
-
-          const { user, token, requires_email_verification } = data.data;
-
-          safeSetItem("auth_token", token);
-          setAuthCookie(token);
-
+          const { data } = await api.post<ApiResponse<RegisterResponse>>("/auth/register", payload);
+          startSession(data.data, "registration");
           set({
-            user,
-            token,
-            refreshToken: null,
-            // User is not fully authenticated until email is verified
-            isAuthenticated: !requires_email_verification,
+            user: data.data.user,
+            // Not fully signed in until the email is verified
+            isAuthenticated: !data.data.requires_email_verification,
             isLoading: false,
+            loadError: null,
           });
-
-          // Return the registered email for the verify-email page
-          return { email: user.email };
+          return { email: data.data.user.email };
         } catch (error) {
           set({ isLoading: false });
           throw error;
@@ -177,28 +126,11 @@ export const useAuthStore = create<AuthState>()(
       googleLogin: async (idToken: string) => {
         set({ isLoading: true });
         try {
-          const { data } = await api.post<ApiResponse<LoginResponse>>(
-            "/auth/google",
-            { id_token: idToken },
-          );
-
-          const { user, token, refresh_token } = data.data;
-
-          if (!user || !token || !refresh_token) {
-            throw new Error("Invalid Google login response");
-          }
-
-          safeSetItem("auth_token", token);
-          safeSetItem("refresh_token", refresh_token);
-          setAuthCookie(token);
-
-          set({
-            user,
-            token,
-            refreshToken: refresh_token,
-            isAuthenticated: true,
-            isLoading: false,
+          const { data } = await api.post<ApiResponse<LoginResponse>>("/auth/google", {
+            id_token: idToken,
           });
+          startSession(data.data, "Google login");
+          set({ user: data.data.user!, isAuthenticated: true, isLoading: false, loadError: null });
         } catch (error) {
           set({ isLoading: false });
           throw error;
@@ -207,65 +139,49 @@ export const useAuthStore = create<AuthState>()(
 
       logout: async () => {
         try {
+          // Revokes the token server-side and, in cookie mode, the refresh cookie
           await api.post("/auth/logout");
         } catch {
-          // Token may be expired — still clear state
+          // Already expired or offline: still sign out locally
         } finally {
-          safeRemoveItem("auth_token");
-          safeRemoveItem("refresh_token");
-          clearAuthCookie();
-          set({
-            user: null,
-            token: null,
-            refreshToken: null,
-            isAuthenticated: false,
-          });
+          clearSession(); // also resets this store via onSessionCleared
         }
       },
 
       fetchUser: async () => {
-        const token = get().token;
-        if (!token) return;
+        if (!hasSessionHint()) return;
 
         set({ isLoading: true });
         try {
           const { data } = await api.get<ApiResponse<UserData>>("/me");
-          set({ user: data.data, isAuthenticated: true, isLoading: false });
-        } catch {
-          safeRemoveItem("auth_token");
-          safeRemoveItem("refresh_token");
-          clearAuthCookie();
-          set({
-            user: null,
-            token: null,
-            refreshToken: null,
-            isAuthenticated: false,
-            isLoading: false,
-          });
+          set({ user: data.data, isAuthenticated: true, isLoading: false, loadError: null });
+        } catch (error) {
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+          if (status === 401) {
+            // The API client already tried a refresh; the session is over
+            clearSession();
+            set({ isLoading: false });
+          } else {
+            // Offline / server error: keep the session and the cached profile
+            set({ isLoading: false, loadError: "We couldn't reach Olujise. Check your connection." });
+          }
         }
       },
 
       setUser: (user: UserData) => set({ user }),
-      clearAuth: () => {
-        safeRemoveItem("auth_token");
-        safeRemoveItem("refresh_token");
-        clearAuthCookie();
-        set({
-          user: null,
-          token: null,
-          refreshToken: null,
-          isAuthenticated: false,
-        });
-      },
+      clearAuth: () => clearSession(),
     }),
     {
-      name: "errand-boy-auth",
+      name: STORE_KEY,
       partialize: (state) => ({
-        token: state.token,
-        refreshToken: state.refreshToken,
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),
     },
   ),
 );
+
+// Session cleared anywhere (expired refresh, logout, another tab): drop the profile.
+onSessionCleared(() => {
+  useAuthStore.setState({ user: null, isAuthenticated: false, isLoading: false, loadError: null });
+});

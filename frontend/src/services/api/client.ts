@@ -1,12 +1,17 @@
 import axios, {
   AxiosError,
-  InternalAxiosRequestConfig,
   type AxiosResponse,
+  type InternalAxiosRequestConfig,
 } from "axios";
 import type { ApiResponse } from "@/types/api/common";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+import { API_BASE_URL, AUTH_COOKIE_MODE, isAuthPath } from "@/lib/config";
+import {
+  authTransport,
+  clearSession,
+  getAccessToken,
+  hasSessionHint,
+  refreshSession,
+} from "@/lib/session";
 
 // ── Axios Instance ─────────────────────────────────────────
 export const apiClient = axios.create({
@@ -18,121 +23,107 @@ export const apiClient = axios.create({
   timeout: 30000,
 });
 
-// ── Safe localStorage helpers (Safari private browsing may throw) ──
-function safeGetItem(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
+
+/** Auth calls that must never trigger a refresh-and-retry. */
+const NO_REFRESH = [
+  "/auth/login",
+  "/auth/login-2fa",
+  "/auth/register",
+  "/auth/refresh",
+  "/auth/google",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+];
+
+function path(url: string | undefined): string {
+  if (!url) return "";
+  return url.startsWith(API_BASE_URL) ? url.slice(API_BASE_URL.length) : url;
 }
 
-function safeSetItem(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // localStorage may be unavailable (Safari private browsing)
-  }
+function bearerOf(config: InternalAxiosRequestConfig): string | null {
+  const header = config.headers?.Authorization;
+  return typeof header === "string" && header.startsWith("Bearer ") ? header.slice(7) : null;
 }
 
-function safeRemoveItem(key: string) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    // localStorage may be unavailable
+/** Session is over: clear it everywhere and go to the login page. */
+function endSession() {
+  clearSession();
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (!isAuthPath(pathname)) {
+    const redirect = encodeURIComponent(pathname + search);
+    window.location.assign(`/login?redirect=${redirect}`);
   }
 }
 
 // ── Request Interceptor ────────────────────────────────────
-apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    if (typeof window !== "undefined") {
-      const token = safeGetItem("auth_token");
-      if (token && config.headers) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
+apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  if (typeof window === "undefined") return config;
+
+  const url = path(config.url);
+  const isAuthCall = url.startsWith("/auth/");
+
+  if (isAuthCall) {
+    // Cookie mode: the API sets/reads the HttpOnly refresh cookie
+    const transport = authTransport();
+    Object.entries(transport.headers).forEach(([k, v]) => config.headers.set(k, v));
+    config.withCredentials = transport.withCredentials;
+  }
+
+  let token = getAccessToken();
+
+  // Cookie mode after a reload: no token in memory yet. Get one first
+  // instead of sending a request that is bound to 401.
+  if (!token && AUTH_COOKIE_MODE && !NO_REFRESH.includes(url) && hasSessionHint()) {
+    try {
+      token = await refreshSession(null);
+    } catch {
+      token = null; // network issue: let the request go and fail normally
     }
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
+  }
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
 
 // ── Response Interceptor ───────────────────────────────────
 apiClient.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => response,
   async (error: AxiosError<ApiResponse>) => {
-    if (error.response?.status === 401) {
-      const refreshed = await attemptTokenRefresh();
-      if (refreshed && error.config) {
-        const token = localStorage.getItem("auth_token");
-        if (token && error.config.headers) {
-          error.config.headers.Authorization = `Bearer ${token}`;
-        }
-        return apiClient.request(error.config);
-      }
+    const config = error.config as RetriableConfig | undefined;
 
-      if (typeof window !== "undefined") {
-        safeRemoveItem("auth_token");
-        safeRemoveItem("refresh_token");
-        if (!window.location.pathname.startsWith("/auth")) {
-          window.location.href = "/login";
-        }
-      }
+    if (
+      error.response?.status !== 401 ||
+      !config ||
+      config._retried ||
+      NO_REFRESH.includes(path(config.url))
+    ) {
+      return Promise.reject(error);
     }
-    return Promise.reject(error);
+
+    // One refresh-and-retry per request, never a loop
+    config._retried = true;
+
+    let token: string | null;
+    try {
+      token = await refreshSession(bearerOf(config));
+    } catch {
+      // Couldn't reach the API to refresh: keep the session, surface the error
+      return Promise.reject(error);
+    }
+
+    if (!token) {
+      endSession();
+      return Promise.reject(error);
+    }
+
+    config.headers.Authorization = `Bearer ${token}`;
+    return apiClient.request(config);
   },
 );
-
-// ── Token Refresh ──────────────────────────────────────────
-let isRefreshing = false;
-let refreshSubscribers: ((token: string) => void)[] = [];
-
-function subscribeToRefresh(cb: (token: string) => void) {
-  refreshSubscribers.push(cb);
-}
-
-function onTokenRefreshed(token: string) {
-  refreshSubscribers.forEach((cb) => cb(token));
-  refreshSubscribers = [];
-}
-
-async function attemptTokenRefresh(): Promise<boolean> {
-  if (typeof window === "undefined") return false;
-
-  if (!isRefreshing) {
-    isRefreshing = true;
-    const refreshToken = safeGetItem("refresh_token");
-
-    if (!refreshToken) {
-      isRefreshing = false;
-      return false;
-    }
-
-    try {
-      const { data } = await axios.post<
-        ApiResponse<{ token: string; refresh_token: string }>
-      >(`${API_BASE_URL}/auth/refresh`, {
-        refresh_token: refreshToken,
-      });
-
-      const newToken = data.data.token;
-      const newRefreshToken = data.data.refresh_token;
-
-      safeSetItem("auth_token", newToken);
-      safeSetItem("refresh_token", newRefreshToken);
-      onTokenRefreshed(newToken);
-      isRefreshing = false;
-      return true;
-    } catch {
-      isRefreshing = false;
-      return false;
-    }
-  }
-
-  return new Promise((resolve) => {
-    subscribeToRefresh(() => resolve(true));
-  });
-}
 
 // ── Typed Helpers ──────────────────────────────────────────
 
@@ -142,9 +133,7 @@ export function extractData<T>(response: AxiosResponse<ApiResponse<T>>): T {
 }
 
 /** Build query string from params, omitting undefined values. */
-export function toQueryParams(
-  params: object,
-): string {
+export function toQueryParams(params: object): string {
   const searchParams = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== "") {

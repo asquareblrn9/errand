@@ -5,6 +5,7 @@ import { Camera, Loader2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/authStore";
+import { handleApiError } from "@/lib/error-handler";
 import api from "@/lib/api";
 import type { ApiResponse } from "@/types/api";
 
@@ -44,7 +45,7 @@ export function AvatarUpload() {
         setUser({ ...user, avatar_url: data.data.avatar_url });
       }
     } catch (err) {
-      alert("Failed to upload avatar. Please try again.");
+      handleApiError(err, "Failed to upload avatar.");
       setPreview(null);
     } finally {
       setUploading(false);

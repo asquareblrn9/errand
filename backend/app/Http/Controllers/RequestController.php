@@ -122,9 +122,13 @@ class RequestController extends Controller
             ], 422);
         }
 
+        if (is_string($httpRequest->input('description'))) {
+            $httpRequest->merge(['description' => \App\Support\HtmlSanitizer::clean($httpRequest->input('description'))]);
+        }
+
         $validated = $httpRequest->validate([
             'title' => ['sometimes', 'string', 'max:200'],
-            'description' => ['sometimes', 'string', 'max:2000'],
+            'description' => ['sometimes', 'string', 'max:20000', \App\Http\Requests\StoreRequestRequest::descriptionRule()],
             'location' => ['sometimes', 'string', 'max:255'],
             'latitude' => ['sometimes', 'numeric', 'min:-90', 'max:90'],
             'longitude' => ['sometimes', 'numeric', 'min:-180', 'max:180'],

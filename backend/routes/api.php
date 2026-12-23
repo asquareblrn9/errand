@@ -58,16 +58,16 @@ Route::prefix('v1')->group(function (): void {
     */
 
     // ── Auth ─────────────────────────────────────────────
-    Route::middleware(['throttle:auth'])->group(function (): void {
-        Route::post('/auth/register', [AuthController::class, 'register']);
-        Route::post('/auth/login', [AuthController::class, 'login']);
-        Route::post('/auth/login-2fa', [AuthController::class, 'login2FA']);
-        Route::post('/auth/forgot-password', [PasswordResetController::class, 'forgot']);
-        Route::post('/auth/reset-password', [PasswordResetController::class, 'reset']);
-        Route::post('/auth/refresh', [AuthController::class, 'refresh']);
-        Route::post('/auth/google', [AuthController::class, 'googleLogin']);
-
-    });
+    // Each endpoint limits per account AND per IP (see AppServiceProvider):
+    // many Nigerian mobile users share one carrier IP, so IP-only limits
+    // would lock out innocent users while barely slowing an attacker.
+    Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/auth/login-2fa', [AuthController::class, 'login2FA'])->middleware('throttle:login-2fa');
+    Route::post('/auth/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:password-reset');
+    Route::post('/auth/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:password-reset');
+    Route::post('/auth/refresh', [AuthController::class, 'refresh'])->middleware('throttle:refresh');
+    Route::post('/auth/google', [AuthController::class, 'googleLogin'])->middleware('throttle:login');
 
     // ── Public Profiles ──────────────────────────────────
     Route::get('/users/{id}/profile', [PublicProfileController::class, 'show']);
@@ -111,6 +111,10 @@ Route::prefix('v1')->group(function (): void {
         Route::delete('/me', [AuthController::class, 'deleteAccount']);
         Route::post('/me/avatar', [AuthController::class, 'uploadAvatar']);
 
+        // ── Push notification devices ───────────────────
+        Route::post('/me/device-tokens', [\App\Http\Controllers\DeviceTokenController::class, 'store']);
+        Route::delete('/me/device-tokens', [\App\Http\Controllers\DeviceTokenController::class, 'destroy']);
+
         // ── Addresses ────────────────────────────────────
         Route::get('/me/addresses', [AddressController::class, 'index']);
         Route::post('/me/addresses', [AddressController::class, 'store']);
@@ -124,7 +128,7 @@ Route::prefix('v1')->group(function (): void {
 
         // ── Phone Verification ───────────────────────────
         Route::post('/auth/verify-phone/send', [PhoneVerificationController::class, 'send'])->middleware('throttle:otp');
-        Route::post('/auth/verify-phone', [PhoneVerificationController::class, 'verify']);
+        Route::post('/auth/verify-phone', [PhoneVerificationController::class, 'verify'])->middleware('throttle:otp');
 
         // ── Notifications ────────────────────────────────
         Route::get('/notifications', [NotificationController::class, 'index']);
@@ -226,8 +230,11 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/disputes/{id}', [DisputeController::class, 'show']);
         Route::get('/my/disputes', [DisputeController::class, 'myDisputes']);
         Route::post('/disputes/{id}/respond', [DisputeController::class, 'respond']);
-        Route::post('/disputes/{id}/resolve', [DisputeController::class, 'resolve']);
-        Route::post('/disputes/{id}/request-evidence', [DisputeController::class, 'requestEvidence']);
+        // Admin decisions — same URLs as before, now admin-only at the route
+        Route::middleware('role:admin|super_admin')->group(function (): void {
+            Route::post('/disputes/{id}/resolve', [DisputeController::class, 'resolve']);
+            Route::post('/disputes/{id}/request-evidence', [DisputeController::class, 'requestEvidence']);
+        });
 
         // ── Ratings ───────────────────────────────────────
         Route::post('/ratings', [RatingController::class, 'store']);
@@ -236,6 +243,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/bids/{bidId}/tip', [TipController::class, 'store']);
 
         // ── Companies ─────────────────────────────────────
+        Route::get('/companies', [CompanyController::class, 'index']);
         Route::post('/companies', [CompanyController::class, 'store']);
         Route::get('/companies/{id}', [CompanyController::class, 'show']);
         Route::get('/companies/{id}/members', [CompanyController::class, 'members']);
@@ -261,6 +269,7 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/transactions/{id}', [\App\Http\Controllers\Admin\AdminTransactionController::class, 'show']);
             Route::get('/escrow', [\App\Http\Controllers\Admin\AdminEscrowController::class, 'index']);
             Route::get('/disputes', [\App\Http\Controllers\Admin\AdminDisputeController::class, 'index']);
+            Route::get('/audit-logs', [\App\Http\Controllers\Admin\AdminAuditLogController::class, 'index']);
             Route::post('/notifications/resend', [\App\Http\Controllers\NotificationController::class, 'resend']);
             Route::get('/users', [AdminUserController::class, 'index']);
             Route::get('/categories', [CategoryController::class, 'index']);

@@ -9,10 +9,12 @@ return [
 
     'allowed_methods' => ['*'],
 
-    'allowed_origins' => [
-        'https://errand-six.vercel.app',
-        'http://localhost:3000',
-    ],
+    // Comma-separated, e.g. CORS_ALLOWED_ORIGINS=https://olujise.ng,https://admin.olujise.ng
+    // (the mobile app doesn't need CORS).
+    'allowed_origins' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('CORS_ALLOWED_ORIGINS', 'http://localhost:3000')),
+    ))),
 
     'allowed_origins_patterns' => [],
 

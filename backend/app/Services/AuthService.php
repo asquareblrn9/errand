@@ -97,6 +97,11 @@ class AuthService
                 ]);
             }
 
+            // New accounts get a refresh token too; access tokens expire
+            // (sanctum.expiration), so without one a user who takes longer
+            // than that to verify their email would be signed out.
+            $refreshToken = $this->issueRefreshToken($user, (string) $token->accessToken->getKey());
+
             // Send email verification OTP immediately on registration (queues email)
             $code = $this->sendEmailVerification($user);
 
@@ -108,7 +113,12 @@ class AuthService
                 'ip' => request()->ip(),
             ]);
 
-            return ['user' => $user->fresh(), 'token' => $token, 'verification_code' => $code];
+            return [
+                'user' => $user->fresh(),
+                'token' => $token,
+                'refresh_token' => $refreshToken,
+                'verification_code' => $code,
+            ];
         });
     }
 
@@ -246,14 +256,40 @@ class AuthService
         $secret = decrypt($user->two_factor_secret);
         $google2fa = new Google2FA;
 
-        if (! $google2fa->verifyKey($secret, $code)) {
+        // verifyKeyNewer rejects a code from a time slot already used, so a
+        // sniffed code can't be replayed within its 30-second window.
+        $lastSlotKey = "2fa_last_slot:{$user->id}";
+        $slot = $google2fa->verifyKeyNewer($secret, $code, Cache::get($lastSlotKey));
+
+        if ($slot === false) {
+            // Cap guesses per login: 5 wrong codes kill the temp token, so
+            // brute-forcing the 6 digits needs a fresh password login each time.
+            $attemptsKey = "login_2fa_attempts:{$tempToken}";
+            $attempts = (int) Cache::increment($attemptsKey);
+            if ($attempts === 1) {
+                Cache::put($attemptsKey, 1, now()->addMinutes(10));
+            }
+            if ($attempts >= 5) {
+                Cache::forget($cacheKey);
+                Cache::forget($attemptsKey);
+
+                AuditLog::log('security.2fa_attempts_exhausted', $user, $user, null, null, ['ip' => request()->ip()]);
+
+                throw ValidationException::withMessages([
+                    'temp_token' => ['Too many invalid codes. Please log in again.'],
+                ]);
+            }
+
             throw ValidationException::withMessages([
                 'code' => ['Invalid verification code. Please try again.'],
             ]);
         }
 
+        Cache::put($lastSlotKey, $slot, now()->addMinutes(5));
+
         // Consume the temp token — prevent replay
         Cache::forget($cacheKey);
+        Cache::forget("login_2fa_attempts:{$tempToken}");
 
         // Issue real tokens
         $tokenName = $device['device_name'] ?? ($device['device_type'] ?? 'login');
@@ -287,8 +323,17 @@ class AuthService
     /**
      * Log out by revoking the current access token and its refresh token family.
      */
-    public function logout(User $user): void
+    public function logout(User $user, ?string $refreshToken = null): void
     {
+        // Web clients in cookie mode also send their refresh token; revoke
+        // its whole family so the cookie can't mint new access tokens.
+        if ($refreshToken) {
+            $model = RefreshToken::where('token', hash('sha256', $refreshToken))
+                ->where('user_id', $user->id)
+                ->first();
+            $model?->revokeFamily();
+        }
+
         /** @var PersonalAccessToken|null $currentToken */
         $currentToken = $user->currentAccessToken();
 
@@ -365,8 +410,16 @@ class AuthService
             // Revoke the old access token
             PersonalAccessToken::where('id', $refreshToken->access_token_id)->delete();
 
-            // Get the user
+            // Get the user — a suspended/banned/deleted account must not
+            // be able to mint new access tokens.
             $user = $refreshToken->user;
+
+            if (! $user || ! $user->canLogin()) {
+                // Throwing rolls this transaction back; the refresh is
+                // denied either way, and the admin action that disabled the
+                // account is what revokes its sessions.
+                throw new AuthenticationException('This account can no longer sign in.');
+            }
 
             // Issue a new access token
             $newAccessToken = $user->createToken('refresh', ['*']);
@@ -393,10 +446,11 @@ class AuthService
     */
 
     /**
-     * Generate and send a verification code.
+     * Generate a verification code and store its hash.
      *
-     * The code is stored in both Redis (primary, with TTL) and
-     * PostgreSQL (fallback, audit trail).
+     * Only an HMAC of the code is stored, so a database (or log) leak
+     * doesn't expose live codes. The plain code is returned for the
+     * email/SMS and is never persisted.
      *
      * @return string The 6-digit code (for email/SMS sending)
      */
@@ -408,24 +462,15 @@ class AuthService
             ->whereNull('used_at')
             ->update(['used_at' => now()]);
 
-        // Generate a 6-digit code
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $expiryMinutes = $type->expiryMinutes();
 
-        // Store in DB
         VerificationCode::create([
             'user_id' => $user->id,
             'type' => $type,
-            'code' => $code,
-            'expires_at' => now()->addMinutes($expiryMinutes),
+            'code' => $this->hashCode($code),
+            'attempts' => 0,
+            'expires_at' => now()->addMinutes($type->expiryMinutes()),
         ]);
-
-        // Store in cache for fast verification (Redis in production, array in testing)
-        Cache::put(
-            "verification:{$user->id}:{$type->value}",
-            $code,
-            now()->addMinutes($expiryMinutes)
-        );
 
         return $code;
     }
@@ -469,47 +514,56 @@ class AuthService
     /**
      * Verify a verification code.
      *
-     * Checks Redis first (fast path), falls back to DB.
+     * Checks the latest live code under a row lock. Each wrong guess is
+     * counted; after VerificationCode::MAX_ATTEMPTS the code is burned and
+     * the user must request a new one. This caps guessing per account no
+     * matter how many IPs an attacker uses.
      *
      * @return bool Whether the code is valid
      */
     public function verifyCode(User $user, VerificationCodeType $type, string $code): bool
     {
-        // Fast path: cache (Redis in production, array in testing)
-        $cacheKey = "verification:{$user->id}:{$type->value}";
-        $cachedCode = Cache::get($cacheKey);
+        return DB::transaction(function () use ($user, $type, $code): bool {
+            /** @var VerificationCode|null $record */
+            $record = VerificationCode::where('user_id', $user->id)
+                ->where('type', $type)
+                ->valid()
+                ->latest('created_at')
+                ->lockForUpdate()
+                ->first();
 
-        if ($cachedCode !== null) {
-            if ($cachedCode === $code) {
-                Cache::forget($cacheKey);
+            if (! $record) {
+                return false;
+            }
 
-                // Mark DB record as used
-                VerificationCode::where('user_id', $user->id)
-                    ->where('type', $type)
-                    ->where('code', $code)
-                    ->whereNull('used_at')
-                    ->update(['used_at' => now()]);
+            if (hash_equals($record->code, $this->hashCode($code))) {
+                $record->markUsed();
 
                 return true;
             }
 
+            $attempts = $record->attempts + 1;
+            $record->update([
+                'attempts' => $attempts,
+                // Burn the code once the guess budget is spent
+                'used_at' => $attempts >= VerificationCode::MAX_ATTEMPTS ? now() : null,
+            ]);
+
+            if ($attempts >= VerificationCode::MAX_ATTEMPTS) {
+                AuditLog::log('security.otp_attempts_exhausted', $user, $user, null, null, [
+                    'type' => $type->value,
+                    'ip' => request()->ip(),
+                ]);
+            }
+
             return false;
-        }
+        });
+    }
 
-        // Fallback: DB lookup
-        $verificationCode = VerificationCode::where('user_id', $user->id)
-            ->where('type', $type)
-            ->where('code', $code)
-            ->valid()
-            ->first();
-
-        if ($verificationCode) {
-            $verificationCode->markUsed();
-
-            return true;
-        }
-
-        return false;
+    /** Keyed hash of an OTP: useless without the app key. */
+    private function hashCode(string $code): string
+    {
+        return hash_hmac('sha256', $code, (string) config('app.key'));
     }
 
     /*
@@ -541,9 +595,11 @@ class AuthService
      */
     public function resetPassword(string $email, string $code, string $newPassword): void
     {
-        $user = User::where('email', $email)->firstOrFail();
+        $user = User::where('email', $email)->first();
 
-        if (! $this->verifyCode($user, VerificationCodeType::PasswordReset, $code)) {
+        // Same error for an unknown email as for a wrong code — don't reveal
+        // which emails have accounts.
+        if (! $user || ! $this->verifyCode($user, VerificationCodeType::PasswordReset, $code)) {
             throw ValidationException::withMessages([
                 'code' => ['The verification code is invalid or has expired.'],
             ]);
@@ -616,6 +672,11 @@ class AuthService
      */
     public function registerDeviceToken(User $user, string $token, ?string $deviceType = null, ?string $deviceName = null): DeviceToken
     {
+        // A device token identifies a phone, not a person. If someone else
+        // was signed in on this phone before, stop sending THEIR
+        // notifications here.
+        DeviceToken::where('token', $token)->where('user_id', '!=', $user->id)->delete();
+
         return DeviceToken::updateOrCreate(
             ['user_id' => $user->id, 'token' => $token],
             [

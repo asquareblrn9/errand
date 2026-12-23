@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,17 +7,35 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ListSkeleton } from "@/components/shared/SkeletonLoader";
 
-interface Column {
-  key: string;
-  label: string;
-  render?: (value: any, row: any) => React.ReactNode;
+type BadgeVariant = NonNullable<React.ComponentProps<typeof Badge>["variant"]>;
+
+/** Map a status string to a Badge variant ("outline" when unknown). */
+export function badgeVariant(map: Record<string, BadgeVariant>, value: string | null | undefined): BadgeVariant {
+  return (value && map[value]) || "outline";
 }
 
-interface AdminDataTableProps {
+export type { BadgeVariant };
+
+export interface Column<T> {
+  key: string;
+  label: string;
+  // Method syntax on purpose: lets a column declare the cell's real type,
+  // e.g. render(v: string), without casts.
+  render?(value: never, row: T): React.ReactNode;
+}
+
+function cellText(value: unknown): React.ReactNode {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "string" || typeof value === "number") return value;
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return String(value);
+}
+
+interface AdminDataTableProps<T> {
   title: string;
   description?: string;
-  columns: Column[];
-  data: any[];
+  columns: Column<T>[];
+  data: T[];
   isLoading: boolean;
   error: Error | null;
   searchPlaceholder?: string;
@@ -31,12 +48,12 @@ interface AdminDataTableProps {
   statusFilter?: React.ReactNode;
 }
 
-export function AdminDataTable({
+export function AdminDataTable<T extends { id?: string | number }>({
   title, description, columns, data, isLoading, error,
   searchPlaceholder = "Search...", searchValue, onSearchChange,
   exportUrl, emptyMessage = "No data found.",
   meta, onPageChange, statusFilter,
-}: AdminDataTableProps) {
+}: AdminDataTableProps<T>) {
   return (
     <Card>
       <CardHeader>
@@ -98,7 +115,9 @@ export function AdminDataTable({
                     <tr key={row.id ?? i} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
                       {columns.map((col) => (
                         <td key={col.key} className="py-2.5 px-3">
-                          {col.render ? col.render(row[col.key], row) : row[col.key] ?? "—"}
+                          {col.render
+                            ? col.render((row as Record<string, unknown>)[col.key] as never, row)
+                            : cellText((row as Record<string, unknown>)[col.key])}
                         </td>
                       ))}
                     </tr>

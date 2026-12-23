@@ -226,7 +226,14 @@ class DeliveryController extends Controller
      */
     public function timeline(Request $request, string $bidId): JsonResponse
     {
-        $delivery = Delivery::where('bid_id', $bidId)->firstOrFail();
+        $delivery = Delivery::with('bid.request')->where('bid_id', $bidId)->firstOrFail();
+
+        /** @var User $user */
+        $user = $request->user();
+        $isParty = $user->id === $delivery->bid?->errander_id || $user->id === $delivery->bid?->request?->user_id;
+        if (! $isParty && ! $user->role->isStaff()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
 
         return response()->json([
             'success' => true,

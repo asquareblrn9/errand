@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { walletApi } from "@/services/api/wallet.api";
 import { useWalletBankAccount } from "@/hooks/queries/wallet/use-wallet";
+import { usePublicSettings } from "@/hooks/queries/settings/use-public-settings";
+import { withdrawalQuote } from "@/services/api/settings.api";
 import { toast } from "@/store/toastStore";
 import { handleApiError } from "@/lib/error-handler";
 import type { PaymentGateway } from "@/types/api/wallet";
@@ -81,7 +84,12 @@ export function FundDialog() {
 // ── Withdraw Dialog ─────────────────────────────────────────
 
 export function WithdrawDialog() {
+  const queryClient = useQueryClient();
   const { data: bankStatus, isLoading: bankLoading } = useWalletBankAccount();
+  const { data: settings } = usePublicSettings();
+  const minWithdrawal = settings?.min_withdrawal ?? 1000;
+  const feePct = settings?.withdrawal_fee_pct ?? 1.5;
+  const feeCap = settings?.withdrawal_fee_cap ?? 200;
   const [amount, setAmount] = useState("");
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -92,18 +100,24 @@ export function WithdrawDialog() {
   const bank = bankStatus?.bank_account;
 
   const handleWithdraw = async () => {
-    if (!amount || parseFloat(amount) < 1000) {
-      setValidationErrors({ amount: "Minimum ₦1,000" });
+    if (!amount || parseFloat(amount) < minWithdrawal) {
+      setValidationErrors({ amount: `Minimum ₦${minWithdrawal.toLocaleString()}` });
       return;
     }
     setValidationErrors({});
     setLoading(true);
     try {
-      await walletApi.withdraw({
+      const result = await walletApi.withdraw({
         amount: parseFloat(amount),
         provider: withdrawProvider,
       });
-      toast.success("Withdrawal initiated", "Funds will arrive within 24 hours.");
+      if (result.pending) {
+        toast.warning("Withdrawal processing", `${result.message ?? "We'll confirm it shortly."} Ref: ${result.reference}`);
+      } else {
+        toast.success("Withdrawal initiated", "Funds will arrive within 24 hours.");
+      }
+      // Balance and history changed either way
+      queryClient.invalidateQueries({ queryKey: ["wallet"] });
       setOpen(false);
       setAmount("");
       setNoBankError("");
@@ -113,11 +127,13 @@ export function WithdrawDialog() {
         setNoBankError("You need a verified bank account to withdraw. Add your bank account first.");
       } else {
         handleApiError(err, "Failed to withdraw.");
+        // A rejected transfer is refunded server-side; show the real balance
+        queryClient.invalidateQueries({ queryKey: ["wallet"] });
       }
     } finally { setLoading(false); }
   };
 
-  const isReady = !!bank && !!amount && parseFloat(amount) >= 1000 && !loading;
+  const isReady = !!bank && !!amount && parseFloat(amount) >= minWithdrawal && !loading;
 
   return (
     <>
@@ -185,20 +201,20 @@ export function WithdrawDialog() {
                   setValidationErrors((prev) => ({ ...prev, amount: "" }));
                 }}
                 placeholder="5000"
-                min="1000"
+                min={minWithdrawal}
               />
               {validationErrors.amount && <p className="text-sm text-destructive">{validationErrors.amount}</p>}
               {/* Fee breakdown */}
-              {amount && parseFloat(amount) >= 1000 && (
+              {amount && parseFloat(amount) >= minWithdrawal && (
                 <div className="p-3 rounded-xl bg-muted/30 text-xs space-y-1">
                   {(() => {
                     const amt = parseFloat(amount);
-                    const fee = Math.min(amt * 0.015, 200);
+                    const { fee, net } = withdrawalQuote(amt, { withdrawal_fee_pct: feePct, withdrawal_fee_cap: feeCap });
                     return (
                       <>
                         <div className="flex justify-between"><span>Amount</span><span>₦{amt.toLocaleString()}</span></div>
-                        <div className="flex justify-between text-muted-foreground"><span>Fee (1.5%, capped at ₦200)</span><span>-₦{fee.toFixed(2)}</span></div>
-                        <div className="flex justify-between font-medium pt-1 border-t border-border"><span>You receive</span><span className="text-[#00A86B]">₦{(amt - fee).toLocaleString()}</span></div>
+                        <div className="flex justify-between text-muted-foreground"><span>Fee ({feePct}%, capped at ₦{feeCap.toLocaleString()})</span><span>-₦{fee.toFixed(2)}</span></div>
+                        <div className="flex justify-between font-medium pt-1 border-t border-border"><span>You receive</span><span className="text-[#00A86B]">₦{net.toLocaleString()}</span></div>
                       </>
                     );
                   })()}
@@ -210,9 +226,9 @@ export function WithdrawDialog() {
 
             {/* Fee notice */}
             <div className="bg-muted rounded-xl p-3 text-xs text-muted-foreground space-y-0.5">
-              <p>• Withdrawal fee: 1.5% (cap ₦200)</p>
+              <p>• Withdrawal fee: {feePct}% (cap ₦{feeCap.toLocaleString()})</p>
               <p>• Funds arrive within 24 hours</p>
-              <p>• Minimum withdrawal: ₦1,000</p>
+              <p>• Minimum withdrawal: ₦{minWithdrawal.toLocaleString()}</p>
             </div>
 
             <Button className="w-full" disabled={!isReady} onClick={handleWithdraw}>

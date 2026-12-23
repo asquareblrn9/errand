@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Building, Users, Plus, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { Building, Users, UserPlus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,68 +9,59 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useAuthStore } from "@/store/authStore";
-import api from "@/lib/api";
-import type { ApiResponse } from "@/types/api";
-
-interface Company {
-  id: string; name: string; slug: string; industry: string | null;
-  owner: { id: string; name: string } | null;
-  members_count: number; status: string; created_at: string;
-}
-
-interface Member {
-  id: string; user_id: string; name: string; email: string;
-  role: string; department: string | null; spending_limit: number; status: string;
-}
+import { handleApiError } from "@/lib/error-handler";
+import { toast } from "@/store/toastStore";
+import {
+  useCompanyMembers,
+  useCreateCompanyMutation,
+  useInviteMemberMutation,
+  useMyCompanies,
+} from "@/hooks/queries/companies/use-companies";
 
 export default function CompanyPage() {
-  const { user } = useAuthStore();
-  const [company, setCompany] = useState<Company | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
+  const companiesQuery = useMyCompanies();
+  const company = companiesQuery.data?.[0] ?? null;
+  const { data: members = [] } = useCompanyMembers(company?.id ?? "");
+  const createCompany = useCreateCompanyMutation();
+  const inviteMember = useInviteMemberMutation(company?.id ?? "");
+
   const [form, setForm] = useState({ name: "", industry: "", rc_number: "" });
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
-
-  const fetchCompany = () => {
-    // For now, fetch the first company — in production, use user's company
-    api.get<ApiResponse<Company[]>>("/companies")
-      .then(({ data }) => {
-        const companies = data.data as unknown as Company[];
-        if (companies.length > 0) {
-          setCompany(companies[0]);
-          api.get<ApiResponse<Member[]>>(`/companies/${companies[0].id}/members`)
-            .then(({ data: d2 }) => setMembers(d2.data as unknown as Member[]));
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { fetchCompany(); }, []);
+  const loading = companiesQuery.isLoading;
+  const creating = createCompany.isPending;
+  const inviting = inviteMember.isPending;
 
   const handleCreate = async () => {
-    setCreating(true);
     try {
-      const { data } = await api.post("/companies", form);
-      // @ts-ignore
-      setCompany({ id: data.data.id, ...form, members_count: 1, status: "active", owner: { id: user!.id, name: user!.name }, created_at: new Date().toISOString() } as Company);
-    } catch (err: any) {
-      alert(err.response?.data?.message || "Failed to create company");
-    } finally { setCreating(false); }
+      await createCompany.mutateAsync(form);
+    } catch (err) {
+      handleApiError(err, "Failed to create company.");
+    }
   };
 
   const handleInvite = async () => {
     if (!company) return;
-    await api.post(`/companies/${company.id}/invite`, { email: inviteEmail });
-    setInviteOpen(false);
-    setInviteEmail("");
-    fetchCompany();
+    try {
+      await inviteMember.mutateAsync({ email: inviteEmail });
+      toast.success("Invitation sent", inviteEmail);
+      setInviteOpen(false);
+      setInviteEmail("");
+    } catch (err) {
+      handleApiError(err, "Failed to send invitation.");
+    }
   };
 
   if (loading) return <Skeleton className="h-64 max-w-2xl" />;
+
+  if (companiesQuery.isError) {
+    return (
+      <div className="max-w-2xl space-y-3">
+        <p className="text-sm text-muted-foreground">We couldn&apos;t load your company.</p>
+        <Button variant="outline" onClick={() => companiesQuery.refetch()}>Try again</Button>
+      </div>
+    );
+  }
 
   if (!company) {
     return (
@@ -123,7 +114,7 @@ export default function CompanyPage() {
               <DialogHeader><DialogTitle>Invite Team Member</DialogTitle></DialogHeader>
               <div className="space-y-4 pt-4">
                 <div className="space-y-2"><Label>Email Address</Label><Input value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="colleague@example.com" /></div>
-                <Button onClick={handleInvite} className="w-full">Send Invitation</Button>
+                <Button onClick={handleInvite} disabled={inviting || !inviteEmail} className="w-full">{inviting ? "Sending..." : "Send Invitation"}</Button>
               </div>
             </DialogContent>
           </Dialog>

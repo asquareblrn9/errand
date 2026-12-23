@@ -41,6 +41,27 @@ class CompanyTest extends TestCase
     }
 
     #[Test]
+    public function user_lists_only_their_own_companies_and_cannot_create_a_second(): void
+    {
+        $user = $this->createRequester();
+        $token = $user->createToken('test')->plainTextToken;
+        $other = $this->createRequester();
+        \App\Models\Company::create(['name' => 'Not Mine', 'slug' => 'not-mine', 'owner_id' => $other->id]);
+
+        $this->withToken($token)->getJson('/api/v1/companies')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->withToken($token)->postJson('/api/v1/companies', ['name' => 'Mine Ltd'])->assertCreated();
+        $this->withToken($token)->postJson('/api/v1/companies', ['name' => 'Mine Again'])
+            ->assertStatus(409)->assertJsonPath('code', 'company_exists');
+
+        $this->withToken($token)->getJson('/api/v1/companies')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.name', 'Mine Ltd')
+            ->assertJsonPath('data.0.members_count', 1);
+    }
+
+    #[Test]
     public function owner_can_invite_members(): void
     {
         $owner = $this->createRequester();

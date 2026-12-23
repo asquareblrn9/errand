@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -41,11 +41,11 @@ export function EmailVerificationSection() {
     }
   };
 
-  const handleVerify = useCallback(async () => {
-    if (code.length !== 6) return;
+  const handleVerify = async (value: string = code) => {
+    if (value.length !== 6 || verifyMutation.isPending) return;
     setError("");
     try {
-      await verifyMutation.mutateAsync({ code, email: user?.email });
+      await verifyMutation.mutateAsync({ code: value, email: user?.email });
       await fetchUser();
       setShowOtp(false);
       setCode("");
@@ -53,13 +53,8 @@ export function EmailVerificationSection() {
     } catch {
       setError("Invalid or expired code.");
     }
-  }, [code, verifyMutation, fetchUser, user?.email]);
+  };
 
-  useEffect(() => {
-    if (code.length === 6 && !verifyMutation.isPending) {
-      handleVerify();
-    }
-  }, [code, handleVerify, verifyMutation.isPending]);
 
   return (
     <div className="rounded-xl border border-border p-6 space-y-4">
@@ -109,11 +104,16 @@ export function EmailVerificationSection() {
             <div className="flex flex-col items-center gap-3">
               <OtpInput
                 value={code}
-                onChange={(val) => { setCode(val); setError(""); }}
+                onChange={(val) => {
+                  setCode(val);
+                  setError("");
+                  // Submit as soon as the 6th digit is entered
+                  if (val.length === 6) void handleVerify(val);
+                }}
                 disabled={verifyMutation.isPending}
               />
               <Button
-                onClick={handleVerify}
+                onClick={() => handleVerify()}
                 disabled={code.length !== 6 || verifyMutation.isPending}
               >
                 {verifyMutation.isPending ? "Verifying..." : "Verify"}

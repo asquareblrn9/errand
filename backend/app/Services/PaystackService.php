@@ -234,6 +234,41 @@ class PaystackService
     }
 
     /**
+     * Look up a transfer by our reference (authoritative status for
+     * webhook handling and reconciliation).
+     *
+     * GET /transfer/verify/{reference}
+     *
+     * @return array{status: string, amount: float, reference: string, transfer_code: string|null, reason: string|null}
+     *               status: Paystack's raw status (success, failed, reversed, pending, otp, ...)
+     *
+     * @throws \RuntimeException when Paystack can't be reached or doesn't know the transfer
+     */
+    public function verifyTransfer(string $reference): array
+    {
+        $response = Http::withToken($this->secretKey)
+            ->timeout(20)
+            ->get("{$this->baseUrl}/transfer/verify/" . rawurlencode($reference));
+
+        if (! $response->successful()) {
+            throw new \RuntimeException(
+                "Paystack transfer verification failed ({$response->status()}): " . $response->json('message', 'unknown error')
+            );
+        }
+
+        $data = $response->json('data') ?? [];
+        $failure = $data['failures'] ?? null;
+
+        return [
+            'status' => strtolower((string) ($data['status'] ?? '')),
+            'amount' => round((float) ($data['amount'] ?? 0) / 100, 2), // kobo → naira
+            'reference' => (string) ($data['reference'] ?? $reference),
+            'transfer_code' => $data['transfer_code'] ?? null,
+            'reason' => $failure === null ? null : (is_string($failure) ? $failure : (string) json_encode($failure)),
+        ];
+    }
+
+    /**
      * Fetch balance from Paystack.
      */
     public function getBalance(): array

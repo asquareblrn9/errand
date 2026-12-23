@@ -39,29 +39,45 @@ class PaymentGatewayService
      */
     public function initiate(User $requester, Bid $bid, string $method = 'wallet', ?string $provider = null, ?string $platform = null, ?string $returnScheme = null): array
     {
-        if ($bid->status !== BidStatus::Accepted) {
-            throw new \InvalidArgumentException('Payment can only be made for accepted bids.');
+        // Step 1 (locked): serialize on the bid row so two concurrent
+        // initiations can't both pass the "already paid / in progress" checks.
+        // Wallet payments complete entirely inside this transaction; card
+        // payments only record the pending Payment here.
+        $prepared = DB::transaction(function () use ($requester, $bid, $method, $provider): array {
+            /** @var Bid $lockedBid */
+            $lockedBid = Bid::whereKey($bid->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedBid->status !== BidStatus::Accepted) {
+                throw new \InvalidArgumentException('Payment can only be made for accepted bids.');
+            }
+
+            $paidAlready = Payment::where('bid_id', $lockedBid->id)->where('status', 'successful')->exists();
+            if ($paidAlready) {
+                throw new \InvalidArgumentException('This bid has already been paid for.');
+            }
+
+            // Cancelled/failed payments are terminal and don't block a retry.
+            $pendingAlready = Payment::where('bid_id', $lockedBid->id)->where('status', 'pending')->exists();
+            if ($pendingAlready) {
+                throw new \InvalidArgumentException('A payment is already in progress for this bid. Please wait or verify the existing payment.');
+            }
+
+            $providerRef = $this->generateProviderRef();
+
+            if ($method === 'wallet') {
+                return ['result' => $this->processWalletPayment($requester, $lockedBid, $providerRef)];
+            }
+
+            return ['pending' => $this->createPendingGatewayPayment($requester, $lockedBid, $method, $provider, $providerRef)];
+        });
+
+        if (isset($prepared['result'])) {
+            return $prepared['result'];
         }
 
-        // Prevent double payment — check for any existing non-failed payment
-        $paidAlready = Payment::where('bid_id', $bid->id)->where('status', 'successful')->exists();
-        if ($paidAlready) {
-            throw new \InvalidArgumentException('This bid has already been paid for.');
-        }
-
-        // Cancelled/failed payments are terminal and don't block a retry.
-        $pendingAlready = Payment::where('bid_id', $bid->id)->where('status', 'pending')->exists();
-        if ($pendingAlready) {
-            throw new \InvalidArgumentException('A payment is already in progress for this bid. Please wait or verify the existing payment.');
-        }
-
-        $providerRef = $this->generateProviderRef();
-
-        if ($method === 'wallet') {
-            return $this->processWalletPayment($requester, $bid, $providerRef);
-        }
-
-        return $this->processGatewayPayment($requester, $bid, $method, $provider, $providerRef, $platform, $returnScheme);
+        // Step 2 (unlocked): call the provider outside the transaction so a
+        // slow provider never holds the bid lock.
+        return $this->startGatewayCheckout($requester, $bid, $prepared['pending'], $platform, $returnScheme);
     }
 
     /**
@@ -277,11 +293,8 @@ class PaymentGatewayService
                 'provider' => 'wallet',
                 'provider_ref' => $providerRef,
                 'amount' => $amount,
-                'breakdown' => [
-                    'goods_amount' => $bid->goods_amount,
-                    'service_fee' => $bid->service_fee,
-                    'platform_fee' => $bid->platform_fee,
-                ],
+                // Snapshots the errander commission rate at payment time
+                'breakdown' => app(FeeService::class)->paymentBreakdown($bid),
                 'currency' => 'NGN',
                 'status' => 'successful',
                 'payment_method' => 'wallet',
@@ -351,7 +364,7 @@ class PaymentGatewayService
     /**
      * Process payment through external gateway (config-driven provider).
      */
-    private function processGatewayPayment(User $requester, Bid $bid, string $method, ?string $providerSlug, string $providerRef, ?string $platform = null, ?string $returnScheme = null): array
+    private function createPendingGatewayPayment(User $requester, Bid $bid, string $method, ?string $providerSlug, string $providerRef): array
     {
         $providerSlug = $providerSlug ?: config('payment.default_card_provider', 'flutterwave');
 
@@ -364,25 +377,41 @@ class PaymentGatewayService
             'provider' => $provider->name(),
             'provider_ref' => $providerRef,
             'amount' => $bid->total_amount,
-            'breakdown' => [
-                'goods_amount' => $bid->goods_amount,
-                'service_fee' => $bid->service_fee,
-                'platform_fee' => $bid->platform_fee,
-            ],
+            // Snapshots the errander commission rate at payment time
+            'breakdown' => app(FeeService::class)->paymentBreakdown($bid),
             'currency' => 'NGN',
             'status' => 'pending',
             'payment_method' => $method,
         ]);
 
-        // Platform-aware redirect URL
-        $redirectUrl = $this->buildRedirectUrl($bid->request_id, $providerRef, $platform, $returnScheme);
+        return ['payment' => $payment, 'provider' => $provider];
+    }
 
-        $result = $provider->initializePayment($requester, $payment, $redirectUrl);
+    /**
+     * Open the provider checkout for a pending payment. If the provider
+     * call fails, the payment is marked failed so it doesn't block retries.
+     */
+    private function startGatewayCheckout(User $requester, Bid $bid, array $pending, ?string $platform, ?string $returnScheme): array
+    {
+        /** @var Payment $payment */
+        $payment = $pending['payment'];
+        $provider = $pending['provider'];
+
+        // Platform-aware redirect URL
+        $redirectUrl = $this->buildRedirectUrl($bid->request_id, $payment->provider_ref, $platform, $returnScheme);
+
+        try {
+            $result = $provider->initializePayment($requester, $payment, $redirectUrl);
+        } catch (\Throwable $e) {
+            $this->handleFailedPayment($payment, 'Could not start checkout: ' . $e->getMessage());
+
+            throw $e;
+        }
 
         return [
             'payment' => $payment,
             'payment_url' => $result['authorization_url'],
-            'provider_ref' => $providerRef,
+            'provider_ref' => $payment->provider_ref,
         ];
     }
 

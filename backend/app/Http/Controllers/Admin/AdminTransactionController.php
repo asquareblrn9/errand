@@ -83,13 +83,13 @@ class AdminTransactionController extends Controller
 
     private function format(WalletTransaction $t, bool $detailed = false): array
     {
-        // Compute platform fee for payout transactions
+        // A payout's amount is already what the errander received. The
+        // commission withheld is recorded on the transaction at settlement;
+        // older payouts (before the fee model) have none recorded.
         $platformFee = 0;
-        $netAmount = $t->amount;
+        $netAmount = (float) $t->amount;
         if ($t->type->value === 'payout') {
-            $feePct = (float) \App\Models\PlatformSetting::get('platform_fee_pct', 10);
-            $platformFee = round($t->amount * ($feePct / 100), 2);
-            $netAmount = $t->amount - $platformFee;
+            $platformFee = round((float) ($t->metadata['settlement']['commission'] ?? 0), 2);
         }
 
         $data = [

@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Bell, Send, Mail, Smartphone, Loader2 } from "lucide-react";
+import { Send, Mail, Smartphone, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { AdminBreadcrumb } from "@/components/shared/AdminBreadcrumb";
 import api from "@/lib/api";
+import { getApiErrorMessage } from "@/lib/error-handler";
 import { toast } from "@/store/toastStore";
 
 export default function AdminNotificationsPage() {
@@ -20,14 +21,16 @@ export default function AdminNotificationsPage() {
 
   const sendMutation = useMutation({
     mutationFn: async () => {
-      await api.post("/admin/notifications/send", { title, message, channel, target, user_id: target === "individual" ? userId : undefined });
+      const res = await api.post<{ message?: string }>("/admin/notifications/send", {
+        title, message, channel, target, user_id: target === "individual" ? userId : undefined,
+      });
+      return res.data;
     },
-    onSuccess: (_, __, ___) => {
-      const res = sendMutation.data as any;
-      toast.success("Sent", `Notification sent to ${res?.data?.sent ?? "?"} users.`);
+    onSuccess: (result) => {
+      toast.success("Sent", result.message ?? "Notification sent.");
       setTitle(""); setMessage(""); setUserId("");
     },
-    onError: (err: any) => toast.error("Error", err?.response?.data?.message || "Failed to send"),
+    onError: (err) => toast.error("Error", getApiErrorMessage(err, "Failed to send")),
   });
 
   return (

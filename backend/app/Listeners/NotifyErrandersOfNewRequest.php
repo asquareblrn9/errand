@@ -6,10 +6,19 @@ namespace App\Listeners;
 
 use App\Events\RequestPosted;
 use App\Services\FcmService;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
 
-class NotifyErrandersOfNewRequest
+/**
+ * Fans out to every active errander — queued, so posting a request never
+ * waits on thousands of FCM calls. Runs after the request is committed.
+ */
+class NotifyErrandersOfNewRequest implements ShouldQueue
 {
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
     public function __construct(
         private readonly FcmService $fcm,
     ) {}

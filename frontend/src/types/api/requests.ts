@@ -1,4 +1,4 @@
-import type { GeoPoint, PaginationParams, Timestamps } from "./common";
+import type { PaginationParams } from "./common";
 
 // ── Category ───────────────────────────────────────────────
 

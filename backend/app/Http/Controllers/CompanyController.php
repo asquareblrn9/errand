@@ -14,6 +14,29 @@ use Illuminate\Support\Str;
 class CompanyController extends Controller
 {
     /**
+     * Companies the current user owns or belongs to.
+     *
+     * GET /companies
+     */
+    public function index(Request $request): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $companies = Company::with('owner:id,name')
+            ->withCount('members')
+            ->where(fn ($q) => $q->where('owner_id', $user->id)
+                ->orWhereHas('members', fn ($m) => $m->where('user_id', $user->id)))
+            ->orderBy('created_at')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $companies->map(fn (Company $c) => $this->present($c))->values(),
+        ]);
+    }
+
+    /**
      * Create a company profile.
      *
      * POST /companies
@@ -30,6 +53,16 @@ class CompanyController extends Controller
             'email' => ['nullable', 'email'],
             'phone' => ['nullable', 'string', 'max:20'],
         ]);
+
+        // One company per owner; a second POST (double click, retry) must
+        // not create a duplicate.
+        if (Company::where('owner_id', $user->id)->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You already have a company.',
+                'code' => 'company_exists',
+            ], 409);
+        }
 
         $company = Company::create([
             'name' => $validated['name'],
@@ -71,15 +104,21 @@ class CompanyController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => [
-                'id' => $company->id, 'name' => $company->name, 'slug' => $company->slug,
-                'industry' => $company->industry, 'email' => $company->email,
-                'owner' => $company->owner ? ['id' => $company->owner->id, 'name' => $company->owner->name] : null,
-                'members_count' => $company->members_count,
-                'status' => $company->status,
-                'created_at' => $company->created_at->toISOString(),
-            ],
+            'data' => $this->present($company),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function present(Company $company): array
+    {
+        return [
+            'id' => $company->id, 'name' => $company->name, 'slug' => $company->slug,
+            'industry' => $company->industry, 'email' => $company->email,
+            'owner' => $company->owner ? ['id' => $company->owner->id, 'name' => $company->owner->name] : null,
+            'members_count' => $company->members_count,
+            'status' => $company->status,
+            'created_at' => $company->created_at->toISOString(),
+        ];
     }
 
     /**
@@ -87,9 +126,18 @@ class CompanyController extends Controller
      *
      * GET /companies/{id}/members
      */
-    public function members(string $id): JsonResponse
+    public function members(Request $request, string $id): JsonResponse
     {
         $company = Company::findOrFail($id);
+
+        // Member emails and spending limits are internal to the company
+        /** @var User $user */
+        $user = $request->user();
+        $isMember = $company->owner_id === $user->id
+            || $company->members()->where('user_id', $user->id)->exists();
+        if (! $isMember && ! $user->role->isStaff()) {
+            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
+        }
         $members = $company->members()->with('user:id,name,email')->get();
 
         return response()->json([

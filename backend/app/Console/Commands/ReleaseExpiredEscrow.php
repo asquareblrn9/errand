@@ -7,7 +7,9 @@ namespace App\Console\Commands;
 use App\Enums\RequestStatus;
 use App\Models\Request;
 use App\Services\ErrandStateMachine;
-use App\Services\WalletService;
+use App\Models\Payment;
+use App\Services\EscrowService;
+use App\Services\FeeService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -17,7 +19,7 @@ class ReleaseExpiredEscrow extends Command
     protected $signature = 'errand:release-expired-escrow';
     protected $description = 'Release escrow funds for deliveries whose dispute window has expired.';
 
-    public function handle(WalletService $walletService): int
+    public function handle(EscrowService $escrowService): int
     {
         $requests = Request::where('status', RequestStatus::EscrowHold->value)
             ->whereHas('delivery', function ($q) {
@@ -32,7 +34,7 @@ class ReleaseExpiredEscrow extends Command
 
         foreach ($requests as $request) {
             try {
-                $this->release($request, $walletService, $stateMachine);
+                $this->release($request, $escrowService, $stateMachine);
                 $count++;
             } catch (\Throwable $e) {
                 // One broken request must not stop the rest of the batch.
@@ -49,14 +51,21 @@ class ReleaseExpiredEscrow extends Command
     }
 
     /**
-     * Release a single request's escrow: settle the locked funds out of the
-     * requester's wallet, pay the errander (after platform fee), then move
-     * the request through funds_released → completed. All in one transaction
-     * so a failure can never leave the money unlocked-but-unpaid.
+     * Release a single request's escrow: pay the errander (after platform
+     * fee) through EscrowService, then move the request through
+     * funds_released → completed. All in one transaction, with the request
+     * row locked, so overlapping runs can never pay out twice.
      */
-    private function release(Request $request, WalletService $walletService, ErrandStateMachine $stateMachine): void
+    private function release(Request $request, EscrowService $escrowService, ErrandStateMachine $stateMachine): void
     {
-        DB::transaction(function () use ($request, $walletService, $stateMachine): void {
+        DB::transaction(function () use ($request, $escrowService, $stateMachine): void {
+            $request = Request::whereKey($request->id)->lockForUpdate()->first();
+
+            // Another run (or an admin) already moved it on
+            if (! $request || $request->status !== RequestStatus::EscrowHold) {
+                return;
+            }
+
             $delivery = $request->delivery;
             $bid = $delivery?->bid;
 
@@ -64,42 +73,23 @@ class ReleaseExpiredEscrow extends Command
                 return;
             }
 
-            $amount = (float) $bid->total_amount;
-            $payoutRef = 'PAYOUT-' . $delivery->id . '-' . now()->format('Ymd');
-
-            // Platform fee on errander earnings
-            $feePct = (float) \App\Models\PlatformSetting::get('platform_fee_pct', 10);
-            $platformFee = round($amount * ($feePct / 100), 2);
-            $erranderPayout = $amount - $platformFee;
-
-            // Skip if already paid out (idempotent)
-            $alreadyPaid = \App\Models\WalletTransaction::where('reference', 'like', 'PAYOUT-' . $delivery->id . '%')
-                ->where('type', 'payout')
-                ->exists();
-
-            if (! $alreadyPaid) {
-                // Settle the escrow out of the requester's locked balance
-                // (card payments have no wallet lock — consumeEscrow no-ops)
-                $requesterWallet = $walletService->getOrCreateWallet($request->requester);
-                $walletService->consumeEscrow($requesterWallet, $amount, 'SETTLE-' . $delivery->id);
-
-                // Payout to errander (after platform fee)
-                $erranderWallet = $walletService->getOrCreateWallet($bid->errander);
-                $walletService->creditPayout($erranderWallet, $erranderPayout, $payoutRef);
-            }
-
-            $stateMachine->transition($request, RequestStatus::FundsReleased);
-
-            // Update escrow
-            \App\Models\EscrowTransaction::where('bid_id', $bid->id)
-                ->where('status', 'held')
-                ->update([
-                    'status' => 'released',
-                    'released_at' => now(),
-                    'release_trigger' => 'auto',
+            $payment = Payment::where('bid_id', $bid->id)->where('status', 'successful')->first();
+            if (! $payment) {
+                Log::warning('Escrow release skipped: no successful payment for bid', [
+                    'request_id' => $request->id,
+                    'bid_id' => $bid->id,
                 ]);
 
-            // Auto-complete
+                return;
+            }
+
+            // Goods reimbursed in full; commission on the service fee only
+            $settlement = app(FeeService::class)->erranderSettlement($payment);
+
+            // No-op if this bid's escrow was already settled
+            $escrowService->settle($bid->id, 0, $settlement['payout'], 'auto', (string) $delivery->id, context: $settlement);
+
+            $stateMachine->transition($request, RequestStatus::FundsReleased);
             $stateMachine->transition($request, RequestStatus::Completed);
         });
     }

@@ -8,43 +8,35 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthStore } from "@/store/authStore";
-import api from "@/lib/api";
-import type { ApiResponse } from "@/types/api";
+import { useMessages, useSendMessageMutation } from "@/hooks/queries/chat/use-chat";
+import { handleApiError } from "@/lib/error-handler";
 import Link from "next/link";
 
-interface Message {
-  id: string; sender_id: string; sender_name: string;
-  type: string; content: string; attachment_url: string | null;
-  read_at: string | null; created_at: string;
-}
+const PARAMS = { limit: 50 };
 
 export default function ChatDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuthStore();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
+  // live: keeps polling while the conversation is open
+  const { data: messages = [], isLoading: loading } = useMessages(id, PARAMS, { live: true });
+  const sendMessage = useSendMessageMutation(id);
   const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
+  const sending = sendMessage.isPending;
   const bottomRef = useRef<HTMLDivElement>(null);
+  const lastId = messages[messages.length - 1]?.id;
 
-  const fetchMessages = () => {
-    api.get<ApiResponse<Message[]>>(`/conversations/${id}/messages?limit=50`)
-      .then(({ data }) => setMessages(data.data as unknown as Message[]))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => { fetchMessages(); }, [id]);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+  // Scroll only when a new message arrives, not on every poll
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [lastId]);
 
   const handleSend = async () => {
-    if (!input.trim()) return;
-    setSending(true);
+    const content = input.trim();
+    if (!content || sending) return;
     try {
-      await api.post(`/conversations/${id}/messages`, { content: input });
+      await sendMessage.mutateAsync({ content });
       setInput("");
-      fetchMessages();
-    } catch { /* handle error */ }
-    finally { setSending(false); }
+    } catch (err) {
+      handleApiError(err, "Message not sent.");
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

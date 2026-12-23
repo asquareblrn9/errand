@@ -16,7 +16,7 @@ import {
   ArrowUpDown,
   BarChart3,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatsSkeleton } from "@/components/shared/SkeletonLoader";
 import { useAdminDashboard } from "@/hooks/queries/admin/use-admin";

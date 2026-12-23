@@ -3,10 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminApi } from "@/services/api";
 import { queryKeys } from "../query-keys";
-import type {
-  AdminUserQueryParams,
-  BanUserRequest,
-} from "@/types/api/admin";
+import type { AdminUserQueryParams } from "@/types/api/admin";
 
 // ── Admin Dashboard ────────────────────────────────────────
 

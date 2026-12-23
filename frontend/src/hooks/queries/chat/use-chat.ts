@@ -18,12 +18,21 @@ export function useConversations() {
 
 // ── Messages ───────────────────────────────────────────────
 
-export function useMessages(conversationId: string, params?: MessagesQueryParams) {
+export function useMessages(
+  conversationId: string,
+  params?: MessagesQueryParams,
+  options?: { live?: boolean },
+) {
   return useQuery({
     queryKey: queryKeys.messages(conversationId, params),
     queryFn: () => chatApi.getMessages(conversationId, params),
     enabled: !!conversationId,
     staleTime: 0, // Always fetch fresh messages
+    // Open conversation: poll every 4s while the tab is visible (React Query
+    // pauses interval refetches in background tabs). The API also broadcasts
+    // on a private channel; switch to that once a websocket server is deployed.
+    refetchInterval: options?.live ? 4000 : false,
+    refetchOnWindowFocus: true,
   });
 }
 

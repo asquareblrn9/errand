@@ -1,4 +1,4 @@
-import type { PaginationParams, Timestamps } from "./common";
+import type { PaginationParams } from "./common";
 
 // ── Wallet ─────────────────────────────────────────────────
 
@@ -120,4 +120,5 @@ export interface WithdrawResponse {
   net_amount: number;
   reference: string;
   provider: string;
+  status?: string;
 }

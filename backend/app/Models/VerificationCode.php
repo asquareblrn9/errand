@@ -32,10 +32,16 @@ class VerificationCode extends Model
     protected $fillable = [
         'user_id',
         'type',
-        'code',
+        'code',      // HMAC of the code — never the code itself
+        'attempts',
         'expires_at',
         'used_at',
     ];
+
+    /** Wrong guesses allowed before a code is burned. */
+    public const MAX_ATTEMPTS = 5;
+
+    protected $hidden = ['code'];
 
     protected function casts(): array
     {

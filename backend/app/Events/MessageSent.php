@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Events;
 
 use App\Models\Message;
-use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -17,9 +17,14 @@ class MessageSent implements ShouldBroadcast
 
     public function __construct(public readonly Message $message) {}
 
-    public function broadcastOn(): Channel
+    /**
+     * Private: only the conversation's two participants may subscribe
+     * (authorised in routes/channels.php). A public channel would let anyone
+     * who knows or guesses a conversation id read the chat.
+     */
+    public function broadcastOn(): PrivateChannel
     {
-        return new Channel('conversation.' . $this->message->conversation_id);
+        return new PrivateChannel('conversation.' . $this->message->conversation_id);
     }
 
     public function broadcastAs(): string

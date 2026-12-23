@@ -136,11 +136,20 @@ class RatingTest extends TestCase
             'title' => 'T', 'description' => 'D', 'location' => 'L',
             'status' => RequestStatus::Completed,
         ]);
-        return \App\Models\Bid::create([
+        $bid = \App\Models\Bid::create([
             'request_id' => $r->id, 'errander_id' => $errander->id,
             'goods_amount' => 4000, 'service_fee' => 1000,
             'platform_fee' => 250, 'total_amount' => 5250,
             'status' => BidStatus::Accepted,
         ]);
+
+        // Requesters may only rate while the dispute window is open
+        \App\Models\Delivery::create([
+            'bid_id' => $bid->id, 'request_id' => $r->id, 'errander_id' => $errander->id,
+            'dispute_window_hours' => 24, 'confirmed' => true, 'confirmed_at' => now(),
+            'dispute_window_closes_at' => now()->addDay(),
+        ]);
+
+        return $bid;
     }
 }

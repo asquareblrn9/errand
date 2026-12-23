@@ -353,24 +353,12 @@ class DeliveryService
                 'cancellation_reason' => $reason,
             ]);
 
-            // Refund: unlock escrow back to requester's wallet (unlock alone
-            // restores the funds to available balance — the locked amount was
-            // never deducted from balance, so adding it again would double-credit)
+            // Refund the requester in full. EscrowService unlocks the funds
+            // for wallet payments and credits the wallet for card payments,
+            // and settles this bid's escrow exactly once.
             if ($payment) {
-                $wallet = app(WalletService::class)->getOrCreateWallet($requester);
-                app(WalletService::class)->unlock($wallet, $payment->amount, 'REFUND-' . $delivery->id);
-
-                $payment->update(['status' => 'refunded']);
+                app(EscrowService::class)->refundInFull($bid->id, 'cancelled', (string) $delivery->id);
             }
-
-            // Mark escrow as released/refunded
-            \App\Models\EscrowTransaction::where('bid_id', $bid->id)
-                ->where('status', 'held')
-                ->update([
-                    'status' => 'released',
-                    'released_at' => now(),
-                    'release_trigger' => 'cancelled',
-                ]);
 
             // Audit log for requester
             AuditLog::log(

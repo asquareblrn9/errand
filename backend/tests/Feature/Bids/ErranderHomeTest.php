@@ -36,10 +36,14 @@ class ErranderHomeTest extends TestCase
     public function errander_can_fetch_home_dashboard(): void
     {
         $errander = $this->createErrander();
-        $wallet = Wallet::factory()->create(['user_id' => $errander->id]);
+        $wallet = Wallet::create(['user_id' => $errander->id, 'balance' => 0, 'currency' => 'NGN', 'status' => 'active']);
 
         // Yesterday + today payouts to reflect in earnings
-        WalletTransaction::create([
+        // Midweek noon, so "yesterday" is always inside "this week"
+        $this->travelTo(now()->startOfWeek()->addDays(2)->setTime(12, 0));
+
+        // created_at isn't mass-assignable on WalletTransaction — forceFill it
+        (new WalletTransaction)->forceFill([
             'wallet_id' => $wallet->id,
             'user_id' => $errander->id,
             'type' => WalletTransactionType::Payout,
@@ -49,7 +53,7 @@ class ErranderHomeTest extends TestCase
             'reference' => 'PAYOUT-test-1',
             'status' => 'completed',
             'created_at' => now()->subDay(),
-        ]);
+        ])->save();
         WalletTransaction::create([
             'wallet_id' => $wallet->id,
             'user_id' => $errander->id,
@@ -79,6 +83,7 @@ class ErranderHomeTest extends TestCase
             'request_id' => $request->id,
             'errander_id' => $errander->id,
             'started_at' => now()->subHour(),
+            'dispute_window_hours' => 24,
         ]);
 
         // A rating received
@@ -104,13 +109,13 @@ class ErranderHomeTest extends TestCase
         $response = $this->withToken($token)->getJson('/api/v1/errander/home?latitude=6.5244&longitude=3.3792');
 
         $response->assertOk()
-            ->assertJsonPath('data.earnings.today', 6500.0)
-            ->assertJsonPath('data.earnings.yesterday', 5000.0)
-            ->assertJsonPath('data.earnings.this_week', 11500.0)
+            ->assertJsonPath('data.earnings.today', fn ($v) => (float) $v === 6500.0)
+            ->assertJsonPath('data.earnings.yesterday', fn ($v) => (float) $v === 5000.0)
+            ->assertJsonPath('data.earnings.this_week', fn ($v) => (float) $v === 11500.0)
             ->assertJsonPath('data.earnings.this_week_jobs', 2)
             ->assertJsonPath('data.active_errand.bid_id', $bid->id)
             ->assertJsonPath('data.active_errand.progress_pct', 60)
-            ->assertJsonPath('data.performance.rating', 5.0)
+            ->assertJsonPath('data.performance.rating', fn ($v) => (float) $v === 5.0)
             ->assertJsonCount(2, 'data.nearby')
             ->assertJsonStructure([
                 'data' => [
@@ -177,6 +182,10 @@ class ErranderHomeTest extends TestCase
             'user_id' => ($requester ?? $this->createRequester())->id,
             'category_id' => Category::first()->id,
             'status' => RequestStatus::Open,
+            // Fixed and far from the Lagos "nearby" point: factory coordinates
+            // are random and sometimes fell inside the radius (flaky count).
+            'latitude' => 9.0765,
+            'longitude' => 7.3986,
         ]);
     }
 }

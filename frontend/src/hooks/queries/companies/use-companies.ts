@@ -10,6 +10,14 @@ import type {
 
 // ── Company ────────────────────────────────────────────────
 
+export function useMyCompanies() {
+  return useQuery({
+    queryKey: queryKeys.myCompanies,
+    queryFn: () => companiesApi.listMine(),
+    staleTime: 60 * 1000,
+  });
+}
+
 export function useCompany(id: string) {
   return useQuery({
     queryKey: queryKeys.company(id),
@@ -46,7 +54,8 @@ export function useInviteMemberMutation(companyId: string) {
     mutationFn: (payload: InviteMemberRequest) =>
       companiesApi.invite(companyId, payload),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.companyMembers(companyId) });
+      // Members list and members_count on the company
+      qc.invalidateQueries({ queryKey: ["companies"] });
     },
   });
 }

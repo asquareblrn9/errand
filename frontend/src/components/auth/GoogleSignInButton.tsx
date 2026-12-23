@@ -1,6 +1,7 @@
 "use client";
 
 import { useGoogleLogin } from "@react-oauth/google";
+import { postLoginPath } from "@/lib/config";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -20,7 +21,7 @@ function GoogleButton({ mode }: GoogleSignInButtonProps) {
       try {
         const cred = credentialResponse as unknown as { credential?: string };
         await googleLogin(cred.credential || "");
-        router.push("/dashboard");
+        router.push(postLoginPath());
       } catch {
         setError("Google sign-in failed. Please try again.");
       }

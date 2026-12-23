@@ -62,6 +62,29 @@ class FlutterwaveProvider implements PaymentProviderInterface
         // ('type', 'reference', status 'succeeded').
         $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
 
+        // Withdrawal payouts. v3 sends {event: 'transfer.completed', data: {...}};
+        // older payloads send {'event.type': 'Transfer', transfer: {...}}.
+        // The status is re-read from Flutterwave, never taken from this body.
+        $eventName = strtolower((string) ($payload['event'] ?? $payload['type'] ?? ''));
+        if (str_starts_with($eventName, 'transfer') || strtolower((string) ($payload['event.type'] ?? '')) === 'transfer') {
+            $transfer = $data ?: (is_array($payload['transfer'] ?? null) ? $payload['transfer'] : []);
+            $reference = (string) ($transfer['reference'] ?? '');
+
+            if ($reference === '') {
+                Log::warning('Flutterwave transfer webhook: missing reference');
+
+                return;
+            }
+
+            app(\App\Services\WithdrawalService::class)->syncByReference(
+                'flutterwave',
+                $reference,
+                isset($transfer['id']) ? (string) $transfer['id'] : null,
+            );
+
+            return;
+        }
+
         $providerRef = $data['tx_ref'] ?? ($payload['tx_ref'] ?? $data['reference'] ?? '');
         $status = strtolower((string) ($data['status'] ?? ($payload['status'] ?? '')));
         if ($status === 'succeeded') {

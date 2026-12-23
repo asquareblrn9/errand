@@ -157,7 +157,8 @@ export function ChatSkeleton({ messages = 6 }: { messages?: number }) {
           >
             <Skeleton
               className="h-10 rounded-2xl"
-              style={{ width: `${40 + Math.random() * 30}%` }}
+              // Deterministic widths: random ones differ between server and client
+              style={{ width: `${40 + ((i * 37) % 30)}%` }}
             />
           </div>
         );

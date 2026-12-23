@@ -1,4 +1,4 @@
-import type { PaginationParams, Timestamps } from "./common";
+import type { PaginationParams } from "./common";
 
 // ── Payment ────────────────────────────────────────────────
 

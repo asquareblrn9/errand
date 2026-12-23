@@ -1,41 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { isAuthPath } from "@/lib/config";
 
-const PUBLIC_PATHS = ["/"];
-const AUTH_PATHS = ["/login", "/register", "/forgot-password", "/reset-password"];
-
-function pathStartsWith(pathname: string, paths: string[]) {
-  return paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
-}
+// Route guard only. It can't validate tokens (in cookie mode the refresh
+// cookie belongs to the API host), so it reads a "probably signed in" hint;
+// the API is the real gate and the client handles expired sessions.
+const SESSION_HINT_COOKIES = ["olujise_session", "auth_token" /* pre-migration */];
 
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
 
-  if (
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/api") ||
-    pathname.startsWith("/.well-known") ||
-    pathname === "/favicon.ico" ||
-    pathname.match(/\.(svg|png|jpg|jpeg|gif|ico|css|js)$/)
-  ) {
+  if (pathname.startsWith("/.well-known") || /\.(svg|png|jpg|jpeg|gif|ico|css|js|webp|txt|xml)$/.test(pathname)) {
     return NextResponse.next();
   }
 
-  const token = request.cookies.get("auth_token")?.value;
+  const signedIn = SESSION_HINT_COOKIES.some((name) => Boolean(request.cookies.get(name)?.value));
 
-  if (pathStartsWith(pathname, AUTH_PATHS)) {
-    if (token) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
-    }
+  if (isAuthPath(pathname)) {
+    return signedIn ? NextResponse.redirect(new URL("/dashboard", request.url)) : NextResponse.next();
+  }
+
+  if (pathname === "/") {
     return NextResponse.next();
   }
 
-  if (pathStartsWith(pathname, PUBLIC_PATHS)) {
-    return NextResponse.next();
-  }
-
-  if (!token) {
+  if (!signedIn) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", pathname);
+    loginUrl.searchParams.set("redirect", pathname + search);
     return NextResponse.redirect(loginUrl);
   }
 
@@ -44,12 +34,7 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except for the ones starting with:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     */
-    "/((?!_next/static|_next/image|favicon.ico).*)",
+    // Everything except Next internals, API routes and the favicon
+    "/((?!api|_next/static|_next/image|favicon.ico).*)",
   ],
 };

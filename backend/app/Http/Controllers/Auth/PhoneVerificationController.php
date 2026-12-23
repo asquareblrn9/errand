@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 
 class PhoneVerificationController extends Controller
 {
@@ -35,12 +34,8 @@ class PhoneVerificationController extends Controller
             ]);
         }
 
-        $code = $this->authService->sendPhoneVerification($user);
-
-        Log::debug('Phone verification code generated', [
-            'user_id' => $user->id,
-            'code' => $code,
-        ]);
+        // Never log the code itself — logs are not a secret store.
+        $this->authService->sendPhoneVerification($user);
 
         return response()->json([
             'success' => true,

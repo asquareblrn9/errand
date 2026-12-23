@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Mail, Gavel, Shield, Package, AlertTriangle } from "lucide-react";
+import { Bell, Gavel, Shield, Package, AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ListSkeleton } from "@/components/shared/SkeletonLoader";
 import api from "@/lib/api";
@@ -60,7 +60,7 @@ export default function NotificationsPage() {
             <Bell className="w-12 h-12 text-muted-foreground/50 mb-4" />
             <h3 className="text-lg font-semibold mb-1">No notifications</h3>
             <p className="text-sm text-muted-foreground">
-              You're all caught up. Notifications about bids, KYC, and requests will appear here.
+              You&apos;re all caught up. Notifications about bids, KYC, and requests will appear here.
             </p>
           </CardContent>
         </Card>

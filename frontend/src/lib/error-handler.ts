@@ -17,6 +17,14 @@ const ERROR_MESSAGES: Record<number, string> = {
 
 // ── Error Handler ──────────────────────────────────────────
 
+/**
+ * Show an API error to the user (toast) and return the message.
+ *
+ * Every failure is shown, not only 5xx: a declined withdrawal, a bid on a
+ * closed request or a permission error must not fail silently. 401 is the
+ * exception: the API client refreshes the session or sends the user to
+ * the login page itself.
+ */
 export function handleApiError(
   error: unknown,
   fallbackMessage = "Something went wrong. Please try again.",
@@ -31,13 +39,15 @@ export function handleApiError(
   }
 
   const { status, data } = axiosError.response;
+  const firstFieldError = data?.errors ? Object.values(data.errors)[0]?.[0] : undefined;
   const message =
-    data?.message || ERROR_MESSAGES[status] || fallbackMessage;
+    (status === 422 && firstFieldError) || data?.message || ERROR_MESSAGES[status] || fallbackMessage;
 
-  // Show toast for server errors
-  if (status >= 500) {
-    toast.error("Server Error", message);
-  }
+  if (status === 401) return message;
+
+  const title =
+    status >= 500 ? "Server Error" : status === 403 ? "Not allowed" : status === 429 ? "Slow down" : fallbackMessage;
+  toast.error(title, message);
 
   return message;
 }

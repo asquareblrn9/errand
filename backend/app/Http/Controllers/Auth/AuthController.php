@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use App\Http\Controllers\Auth\Concerns\RefreshTokenCookie;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
@@ -26,6 +27,8 @@ use Illuminate\Support\Str;
  */
 class AuthController extends Controller
 {
+    use RefreshTokenCookie;
+
     public function __construct(
         private readonly AuthService $authService,
     ) {}
@@ -45,7 +48,7 @@ class AuthController extends Controller
     {
         $result = $this->authService->register($request->validated());
 
-        return response()->json([
+        return $this->deliverRefreshToken($request, response()->json([
             'success' => true,
             'message' => 'Account created successfully. A verification code has been sent to your email.',
             'data' => [
@@ -62,9 +65,10 @@ class AuthController extends Controller
                 ],
                 'token' => $result['token']->plainTextToken,
                 'token_type' => 'Bearer',
+                'refresh_token' => $result['refresh_token']['plain_text'],
                 'requires_email_verification' => true,
             ],
-        ], 201);
+        ], 201));
     }
 
     /*
@@ -101,7 +105,7 @@ class AuthController extends Controller
             ]);
         }
 
-        return response()->json([
+        return $this->deliverRefreshToken($request, response()->json([
             'success' => true,
             'message' => 'Login successful.',
             'data' => [
@@ -122,7 +126,7 @@ class AuthController extends Controller
                 'refresh_token' => $result['refresh_token']['plain_text'],
                 'expires_at' => now()->addDays(30)->toISOString(),
             ],
-        ]);
+        ]));
     }
 
     /**
@@ -142,7 +146,7 @@ class AuthController extends Controller
             code: $request->input('code'),
         );
 
-        return response()->json([
+        return $this->deliverRefreshToken($request, response()->json([
             'success' => true,
             'message' => 'Login successful.',
             'data' => [
@@ -163,7 +167,7 @@ class AuthController extends Controller
                 'refresh_token' => $result['refresh_token']['plain_text'],
                 'expires_at' => now()->addDays(30)->toISOString(),
             ],
-        ]);
+        ]));
     }
 
     /*
@@ -263,7 +267,7 @@ class AuthController extends Controller
             'expires_at' => now()->addDays(30),
         ]);
 
-        return response()->json([
+        return $this->deliverRefreshToken($request, response()->json([
             'success' => true,
             'message' => $isNewUser ? 'Account created successfully.' : 'Login successful.',
             'data' => [
@@ -284,7 +288,7 @@ class AuthController extends Controller
                 'refresh_token' => $plainRefresh,
                 'expires_at' => now()->addDays(30)->toISOString(),
             ],
-        ]);
+        ]));
     }
 
     /**
@@ -341,12 +345,12 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $this->authService->logout($user);
+        $this->authService->logout($user, $this->incomingRefreshToken($request));
 
-        return response()->json([
+        return $this->forgetRefreshCookie(response()->json([
             'success' => true,
             'message' => 'Logged out successfully.',
-        ]);
+        ]));
     }
 
     /*
@@ -363,12 +367,28 @@ class AuthController extends Controller
     public function refresh(Request $request): JsonResponse
     {
         $request->validate([
-            'refresh_token' => ['required', 'string'],
+            'refresh_token' => ['nullable', 'string'],
         ]);
 
-        $result = $this->authService->refreshToken($request->input('refresh_token'));
+        // Body (mobile) or HttpOnly cookie (web)
+        $refreshToken = $this->incomingRefreshToken($request);
+        if ($refreshToken === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'refresh_token' => ['The refresh token field is required.'],
+            ]);
+        }
 
-        return response()->json([
+        try {
+            $result = $this->authService->refreshToken($refreshToken);
+        } catch (\Illuminate\Auth\AuthenticationException $e) {
+            // Dead cookie: clear it so the browser stops sending it
+            return $this->forgetRefreshCookie(response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 401));
+        }
+
+        return $this->deliverRefreshToken($request, response()->json([
             'success' => true,
             'message' => 'Token refreshed successfully.',
             'data' => [
@@ -383,7 +403,7 @@ class AuthController extends Controller
                 'refresh_token' => $result['refresh_token']['plain_text'],
                 'expires_at' => now()->addDays(30)->toISOString(),
             ],
-        ]);
+        ]));
     }
 
     /*
@@ -455,17 +475,14 @@ class AuthController extends Controller
 
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:200'],
-            'email' => ['sometimes', 'string', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            // No 'email': changing the login email with only a session (no
+            // password, no proof of owning the new address) would let a
+            // stolen session take the account over via password reset.
             'phone' => ['sometimes', 'string', 'max:20', 'regex:/^\+?[1-9]\d{6,14}$/', 'unique:users,phone,'.$user->id],
             'avatar' => ['sometimes', 'image', 'max:5120'], // Max 5MB
             'device_type' => ['nullable', 'string', 'in:android,ios,web'],
             'device_name' => ['nullable', 'string', 'max:100'],
         ]);
-
-        // If email changed, reset verification and send new OTP
-        if (isset($validated['email']) && $validated['email'] !== $user->email) {
-            $validated['email_verified_at'] = null;
-        }
 
         // If phone changed, reset verification
         if (isset($validated['phone']) && $validated['phone'] !== $user->phone) {

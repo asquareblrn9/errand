@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { OtpInput } from "@/components/shared/OtpInput";
+import { QrCode } from "@/components/shared/QrCode";
 import {
   useEnable2FAMutation,
   useVerify2FAMutation,
@@ -40,11 +41,11 @@ export function TwoFactorSection() {
     }
   };
 
-  const handleVerify = useCallback(async () => {
-    if (code.length !== 6) return;
+  const handleVerify = async (value: string = code) => {
+    if (value.length !== 6 || verifyMutation.isPending) return;
     setError("");
     try {
-      await verifyMutation.mutateAsync({ code });
+      await verifyMutation.mutateAsync({ code: value });
       setShowSetup(false);
       setQrCode(null);
       setSecret(null);
@@ -53,13 +54,8 @@ export function TwoFactorSection() {
     } catch {
       setError("Invalid verification code.");
     }
-  }, [code, verifyMutation]);
+  };
 
-  useEffect(() => {
-    if (code.length === 6 && !verifyMutation.isPending) {
-      handleVerify();
-    }
-  }, [code, handleVerify, verifyMutation.isPending]);
 
   const handleDisable = async () => {
     setError("");
@@ -106,11 +102,8 @@ export function TwoFactorSection() {
             Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.)
           </p>
           <div className="bg-white p-3 rounded-xl inline-block">
-            <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrCode)}`}
-              alt="2FA QR Code"
-              className="w-40 h-40"
-            />
+            {/* Generated locally: the QR encodes the 2FA secret */}
+            <QrCode value={qrCode} size={160} label="2FA QR Code" />
           </div>
           {secret && (
             <p className="text-xs text-muted-foreground break-all">
@@ -120,11 +113,16 @@ export function TwoFactorSection() {
           <div className="flex flex-col items-center gap-3">
             <OtpInput
               value={code}
-              onChange={(val) => { setCode(val); setError(""); }}
+              onChange={(val) => {
+                  setCode(val);
+                  setError("");
+                  // Submit as soon as the 6th digit is entered
+                  if (val.length === 6) void handleVerify(val);
+                }}
               disabled={isProcessing}
             />
             <Button
-              onClick={handleVerify}
+              onClick={() => handleVerify()}
               disabled={code.length !== 6 || isProcessing}
             >
               {verifyMutation.isPending ? (

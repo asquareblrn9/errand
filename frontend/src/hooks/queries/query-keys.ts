@@ -53,6 +53,7 @@ export const queryKeys = {
     ["my-disputes", params ?? {}] as const,
 
   // Companies
+  myCompanies: ["companies", "mine"] as const,
   company: (id: string) => ["companies", id] as const,
   companyMembers: (id: string) => ["companies", id, "members"] as const,
 

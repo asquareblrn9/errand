@@ -51,20 +51,22 @@ export interface RegisterResponse {
   user: UserData;
   token: string;
   token_type: string;
+  /** Absent in cookie mode (the API sets an HttpOnly cookie instead). */
+  refresh_token?: string;
   requires_email_verification: boolean;
 }
 
 // ── Token Refresh ──────────────────────────────────────────
 
 export interface RefreshTokenRequest {
-  refresh_token: string;
+  refresh_token?: string;
 }
 
 export interface RefreshTokenResponse {
   user: UserData;
   token: string;
   token_type: string;
-  refresh_token: string;
+  refresh_token?: string;
   expires_at: string;
 }
 

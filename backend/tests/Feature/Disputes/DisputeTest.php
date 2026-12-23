@@ -44,10 +44,10 @@ class DisputeTest extends TestCase
         ]);
 
         $response->assertCreated()
-            ->assertJsonPath('data.status', 'open');
+            ->assertJsonPath('data.status', 'dispute_opened');
 
         $this->assertDatabaseHas('disputes', ['delivery_id' => $delivery->id]);
-        $this->assertDatabaseHas('requests', ['id' => $delivery->request_id, 'status' => 'disputed']);
+        $this->assertDatabaseHas('requests', ['id' => $delivery->request_id, 'status' => 'dispute_window']);
     }
 
     #[Test]
@@ -93,7 +93,7 @@ class DisputeTest extends TestCase
             'delivery_id' => $delivery->id, 'bid_id' => $delivery->bid_id,
             'request_id' => $delivery->request_id, 'raised_by' => $requester->id,
             'errander_id' => $errander->id, 'reason' => 'Test', 'description' => 'Test',
-            'status' => 'open',
+            'status' => 'dispute_opened',
         ]);
 
         $token = $errander->createToken('test')->plainTextToken;
@@ -118,7 +118,7 @@ class DisputeTest extends TestCase
             'delivery_id' => $delivery->id, 'bid_id' => $delivery->bid_id,
             'request_id' => $delivery->request_id, 'raised_by' => $requester->id,
             'errander_id' => $errander->id, 'reason' => 'Test', 'description' => 'Test',
-            'status' => 'open',
+            'status' => 'dispute_opened',
         ]);
 
         $token = $requester->createToken('test')->plainTextToken;
@@ -151,7 +151,7 @@ class DisputeTest extends TestCase
         $r = \App\Models\Request::create([
             'user_id' => $requester->id, 'category_id' => Category::first()->id,
             'title' => 'T', 'description' => 'D', 'location' => 'L',
-            'status' => RequestStatus::Delivered,
+            'status' => RequestStatus::EscrowHold,
         ]);
         $bid = \App\Models\Bid::create([
             'request_id' => $r->id, 'errander_id' => $errander->id,

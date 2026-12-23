@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { postLoginPath } from "@/lib/config";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -57,7 +58,7 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      router.push(postLoginPath());
     } catch (err) {
       const axiosErr = err as AxiosError<ApiError>;
       const msg =
@@ -75,7 +76,7 @@ export default function LoginPage() {
 
     try {
       await completeLogin2FA(twoFactorTempToken, twoFactorCode);
-      router.push("/dashboard");
+      router.push(postLoginPath());
     } catch (err) {
       const axiosErr = err as AxiosError<ApiError>;
       setTwoFactorError(

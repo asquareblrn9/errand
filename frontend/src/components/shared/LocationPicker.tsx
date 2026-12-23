@@ -5,9 +5,33 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MapPin } from "lucide-react";
 
+// Minimal typings for the parts of the Maps JS API this component uses
+interface MapsLatLng {
+  lat(): number;
+  lng(): number;
+}
+interface MapsPlace {
+  formattedAddress?: string;
+  location?: MapsLatLng;
+  fetchFields(options: { fields: string[] }): Promise<unknown>;
+}
+interface PlacePredictionSelectEvent extends Event {
+  placePrediction?: { toPlace(): MapsPlace } | null;
+}
+interface PlaceAutocompleteElement extends HTMLElement {
+  includedRegionCodes: string[];
+  placeholder: string;
+}
+interface GoogleMapsNamespace {
+  maps?: {
+    places?: { PlaceAutocompleteElement?: new () => PlaceAutocompleteElement };
+    event: { clearInstanceListeners(target: object): void };
+  };
+}
+
 declare global {
   interface Window {
-    google: any;
+    google?: GoogleMapsNamespace;
   }
 }
 
@@ -90,16 +114,20 @@ export function LocationPicker({
   placeholder = "Search for a location...",
 }: LocationPickerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const autocompleteElRef = useRef<any>(null);
+  const autocompleteElRef = useRef<PlaceAutocompleteElement | null>(null);
   const [scriptLoaded, setScriptLoaded] = useState(false);
-  const [autocompleteMounted, setAutocompleteMounted] = useState(false);
+  // The autocomplete replaces the plain input as soon as the script is ready
+  const autocompleteMounted = scriptLoaded;
 
   // Keep latest prop values in refs so the autocomplete effect (which should
   // only run once) always calls the current onChange / placeholder.
+  // Updated after render, not during it.
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const placeholderRef = useRef(placeholder);
-  placeholderRef.current = placeholder;
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    placeholderRef.current = placeholder;
+  });
 
   // Load the Google Maps script (singleton)
   useEffect(() => {
@@ -114,16 +142,8 @@ export function LocationPicker({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
-
-  // Once script is loaded, flag that we want to swap the Input for the autocomplete.
-  // This triggers a React re-render that unmounts the Input and mounts an empty <div>.
-  useEffect(() => {
-    if (scriptLoaded && !autocompleteMounted) {
-      setAutocompleteMounted(true);
-    }
-  }, [scriptLoaded, autocompleteMounted]);
 
   // Once the empty container <div> exists (from the re-render above), create and
   // append the PlaceAutocompleteElement into it. React no longer owns children of
@@ -145,7 +165,8 @@ export function LocationPicker({
     autocompleteElRef.current = autocompleteEl;
 
     // Handle place selection
-    const handleSelect = async ({ placePrediction }: any) => {
+    const handleSelect = async (event: Event) => {
+      const { placePrediction } = event as PlacePredictionSelectEvent;
       if (!placePrediction) return;
       try {
         const place = placePrediction.toPlace();
@@ -192,14 +213,14 @@ export function LocationPicker({
       if (inputEl) {
         inputEl.removeEventListener("input", handleInput);
       }
-      google.maps.event.clearInstanceListeners(autocompleteEl);
+      google?.maps?.event.clearInstanceListeners(autocompleteEl);
       // Remove the element from the DOM so it doesn't accumulate
       if (autocompleteEl.parentNode) {
         autocompleteEl.parentNode.removeChild(autocompleteEl);
       }
       autocompleteElRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [autocompleteMounted]);
 
   return (

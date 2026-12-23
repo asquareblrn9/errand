@@ -1,3 +1,6 @@
+# Packages allowed to run install scripts (pnpm blocks them by default).
+# sharp: image optimisation binary for next/image; unrs-resolver: native
+# resolver used by eslint-plugin-import.
 allowBuilds:
-  sharp: set this to true or false
-  unrs-resolver: set this to true or false
+  sharp: true
+  unrs-resolver: true
