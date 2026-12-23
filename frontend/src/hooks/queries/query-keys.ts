@@ -57,10 +57,6 @@ export const queryKeys = {
   company: (id: string) => ["companies", id] as const,
   companyMembers: (id: string) => ["companies", id, "members"] as const,
 
-  // Subscriptions
-  plans: ["plans"] as const,
-  mySubscription: ["my-subscription"] as const,
-
   // Admin
   adminDashboard: ["admin", "dashboard"] as const,
   adminUsers: (params?: object) =>

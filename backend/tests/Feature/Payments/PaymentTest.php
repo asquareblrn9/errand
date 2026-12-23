@@ -27,7 +27,12 @@ class PaymentTest extends TestCase
         parent::setUp();
         $this->seed(RoleAndPermissionSeeder::class);
         $this->seed(CategorySeeder::class);
+
+        // Fixed here so the developer's own .env never decides the outcome.
+        config(['services.flutterwave.secret_hash' => self::FLW_HASH]);
     }
+
+    private const FLW_HASH = 'test-flutterwave-hash';
 
     #[Test]
     public function requester_can_pay_accepted_bid_with_wallet(): void
@@ -148,7 +153,7 @@ class PaymentTest extends TestCase
             'status' => 'successful',
             'tx_ref' => $providerRef,
             'id' => 123456,
-        ])->assertOk();
+        ], ['verif-hash' => self::FLW_HASH])->assertOk();
 
         $this->assertDatabaseHas('payments', [
             'provider_ref' => $providerRef,
@@ -181,11 +186,22 @@ class PaymentTest extends TestCase
         $ref = $initiate->json('data.provider_ref');
 
         // Send webhook twice
-        $this->postJson('/api/v1/payments/webhook/flutterwave', ['status' => 'successful', 'tx_ref' => $ref]);
-        $this->postJson('/api/v1/payments/webhook/flutterwave', ['status' => 'successful', 'tx_ref' => $ref]);
+        $signed = ['verif-hash' => self::FLW_HASH];
+        $this->postJson('/api/v1/payments/webhook/flutterwave', ['status' => 'successful', 'tx_ref' => $ref], $signed)->assertOk();
+        $this->postJson('/api/v1/payments/webhook/flutterwave', ['status' => 'successful', 'tx_ref' => $ref], $signed)->assertOk();
 
         // Should still be just one payment
         $this->assertDatabaseHas('payments', ['provider_ref' => $ref, 'status' => 'successful']);
+        $this->assertDatabaseCount('payments', 1);
+    }
+
+    #[Test]
+    public function flutterwave_webhook_without_valid_signature_is_rejected(): void
+    {
+        $this->postJson('/api/v1/payments/webhook/flutterwave', ['status' => 'successful', 'tx_ref' => 'EB-X'])
+            ->assertStatus(401);
+        $this->postJson('/api/v1/payments/webhook/flutterwave', ['status' => 'successful', 'tx_ref' => 'EB-X'], ['verif-hash' => 'wrong'])
+            ->assertStatus(401);
     }
 
     #[Test]

@@ -12,5 +12,4 @@ export type * from "./chat";
 export type * from "./disputes";
 export type * from "./ratings";
 export type * from "./companies";
-export type * from "./subscriptions";
 export type * from "./admin";

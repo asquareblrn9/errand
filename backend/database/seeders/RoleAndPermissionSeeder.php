@@ -62,9 +62,6 @@ class RoleAndPermissionSeeder extends Seeder
             'business.manage',
             'business.invite',
         ],
-        'subscription' => [
-            'subscription.manage',
-        ],
         'analytics' => [
             'analytics.view',
         ],
@@ -96,7 +93,6 @@ class RoleAndPermissionSeeder extends Seeder
             'chat.send', 'chat.read',
             'kyc.submit', 'kyc.read',
             'rating.create', 'rating.read',
-            'subscription.manage',
         ],
         'errander' => [
             'request.read',

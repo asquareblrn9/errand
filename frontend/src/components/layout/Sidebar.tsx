@@ -112,12 +112,6 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["requester", "errander", "company_admin"],
   },
   {
-    label: "Subscriptions",
-    href: "/subscriptions",
-    icon: Wallet,
-    roles: ["requester", "company_admin"],
-  },
-  {
     label: "Company",
     href: "/company",
     icon: Shield,

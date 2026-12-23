@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
+    // Model events must stay on: HasUuid sets primary keys in a `creating` hook.
 
     /**
      * Seed the application's database.
@@ -22,7 +21,6 @@ class DatabaseSeeder extends Seeder
             RoleAndPermissionSeeder::class,
             AdminUserSeeder::class,
             CategorySeeder::class,
-            PlanSeeder::class,
         ]);
     }
 }

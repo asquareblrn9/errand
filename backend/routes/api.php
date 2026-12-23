@@ -19,7 +19,6 @@ use App\Http\Controllers\ErranderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\RatingController;
 use App\Http\Controllers\PaymentWebhookController;
-use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\TipController;
 use App\Http\Controllers\WalletController;
 use App\Http\Controllers\Auth\EmailVerificationController;
@@ -78,9 +77,6 @@ Route::prefix('v1')->group(function (): void {
 
     // ── Public Ratings ────────────────────────────────────
     Route::get('/users/{id}/ratings', [RatingController::class, 'userRatings']);
-
-    // ── Plans ─────────────────────────────────────────────
-    Route::get('/plans', [SubscriptionController::class, 'index']);
 
     Route::get('/settings/public', [\App\Http\Controllers\SettingsController::class, 'public']);
 
@@ -248,11 +244,6 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/companies/{id}', [CompanyController::class, 'show']);
         Route::get('/companies/{id}/members', [CompanyController::class, 'members']);
         Route::post('/companies/{id}/invite', [CompanyController::class, 'invite']);
-
-        // ── Subscriptions ─────────────────────────────────
-        Route::post('/subscriptions', [SubscriptionController::class, 'subscribe']);
-        Route::get('/my/subscription', [SubscriptionController::class, 'current']);
-        Route::post('/subscriptions/cancel', [SubscriptionController::class, 'cancel']);
 
         // ── Admin ─────────────────────────────────────────
         Route::middleware('role:admin|super_admin')->prefix('admin')->group(function (): void {

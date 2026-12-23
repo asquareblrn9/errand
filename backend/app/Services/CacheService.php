@@ -16,7 +16,6 @@ class CacheService
 {
     // Standard TTLs in seconds
     private const TTL_CATEGORIES = 3600;     // 1 hour
-    private const TTL_PLANS = 1800;          // 30 min
     private const TTL_PUBLIC_PROFILE = 300;  // 5 min
     private const TTL_TRUST_SCORE = 300;     // 5 min
     private const TTL_USER_RATINGS = 120;    // 2 min
@@ -44,14 +43,6 @@ class CacheService
     public function getCategories(callable $callback): mixed
     {
         return $this->remember('categories:all', self::TTL_CATEGORIES, $callback);
-    }
-
-    /**
-     * Get cached plans or compute fresh.
-     */
-    public function getPlans(callable $callback): mixed
-    {
-        return $this->remember('plans:all', self::TTL_PLANS, $callback);
     }
 
     /**
@@ -85,13 +76,5 @@ class CacheService
     public function invalidateCategories(): void
     {
         Cache::forget('categories:all');
-    }
-
-    /**
-     * Invalidate plans cache (called when admin updates plans).
-     */
-    public function invalidatePlans(): void
-    {
-        Cache::forget('plans:all');
     }
 }
